@@ -61,6 +61,8 @@ export function reasonText(cause: Cause, kind: CheckKind, manipulation: Report["
       return "Every test that applies found no sign of manipulation. No test can prove that nothing was changed.";
     case "poor_quality":
       return `The ${thing[kind]} is too small or too blurred to test well.`;
+    case "person_left":
+      return "The other person left the call before the check finished. That is a warning, not proof.";
     case "instructions_not_followed":
       return "The person did not follow the instructions. That is a warning, not proof.";
     case "needs_consent":
@@ -88,6 +90,7 @@ export function nextStepText(cause: Cause, kind: CheckKind): string {
       return "If it asks you to send money or act fast, still check with the person another way first.";
     case "poor_quality":
       return "Ask the sender for the original file, then check again.";
+    case "person_left":
     case "instructions_not_followed":
       return "Do not act on anything from this call until you can check with the person another way.";
     case "needs_consent":

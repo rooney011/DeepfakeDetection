@@ -4,6 +4,7 @@
 
 import type { Report, Step, TestId, TestResult } from "@dfd/contract";
 import { decide, reachesManipulatedLimit } from "./answer";
+import { callWords } from "./call/room";
 import { isPlainError } from "./errors";
 import { agreeingTests, channelLikelihood, combinedLikelihood, findResult, isUsable } from "./evidence";
 import { buildReport } from "./report";
@@ -125,6 +126,7 @@ export async function runAgent(input: AgentInput): Promise<Report> {
     consent: input.consent,
     timedOut,
     stopped,
+    personLeft: kind === "live" && personLeft(input.signal, results()),
   });
 
   return buildReport({
@@ -228,6 +230,16 @@ async function runOne(
     clearTimeout(timer);
     if (onStop) stop?.removeEventListener("abort", onStop);
   }
+}
+
+/**
+ * The other person left the live call: the page stopped the check with the call's reason, or a move failed
+ * with it. "The call was cut off" is a connection problem, not this.
+ */
+function personLeft(signal: AbortSignal | undefined, results: readonly TestResult[]): boolean {
+  const left = (error: unknown): boolean => isPlainError(error) && error.message === callWords.left;
+  if (signal?.aborted && left(signal.reason)) return true;
+  return results.some((r) => r.status === "failed" && r.finding === callWords.left);
 }
 
 /** A PlainError carries a sentence meant for the user; anything else gets the fixed sentence. */

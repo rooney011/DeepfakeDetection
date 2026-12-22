@@ -75,6 +75,8 @@ export const hi: Readonly<Record<string, string>> = {
   "The voice note is too small or too blurred to test well.": "वॉइस नोट बहुत छोटा या धुंधला है, ठीक से टेस्ट नहीं हो सकता।",
   "The video is too small or too blurred to test well.": "वीडियो बहुत छोटा या धुंधला है, ठीक से टेस्ट नहीं हो सकता।",
   "The call is too small or too blurred to test well.": "कॉल बहुत छोटी या धुंधली है, ठीक से टेस्ट नहीं हो सकता।",
+  "The other person left the call before the check finished. That is a warning, not proof.":
+    "जांच पूरी होने से पहले ही दूसरे व्यक्ति ने कॉल छोड़ दी। यह एक चेतावनी है, सबूत नहीं।",
   "The person did not follow the instructions. That is a warning, not proof.":
     "सामने वाले ने वैसा नहीं किया जैसा कहा गया था। यह एक चेतावनी है, सबूत नहीं।",
   "A test that could help needs your permission to send the photo to our server.":

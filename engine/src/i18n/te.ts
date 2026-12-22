@@ -72,6 +72,8 @@ export const te: Readonly<Record<string, string>> = {
   "The voice note is too small or too blurred to test well.": "వాయిస్ నోట్ మరీ చిన్నగా లేదా మసకగా ఉంది, సరిగ్గా టెస్ట్ చేయలేం.",
   "The video is too small or too blurred to test well.": "వీడియో మరీ చిన్నగా లేదా మసకగా ఉంది, సరిగ్గా టెస్ట్ చేయలేం.",
   "The call is too small or too blurred to test well.": "కాల్ మరీ చిన్నగా లేదా మసకగా ఉంది, సరిగ్గా టెస్ట్ చేయలేం.",
+  "The other person left the call before the check finished. That is a warning, not proof.":
+    "చెక్ పూర్తికాక ముందే అవతలి వ్యక్తి కాల్ నుంచి వెళ్ళిపోయారు. ఇది ఒక హెచ్చరిక మాత్రమే, రుజువు కాదు.",
   "The person did not follow the instructions. That is a warning, not proof.":
     "అవతలి వ్యక్తి చెప్పినట్టు చేయలేదు. ఇది ఒక హెచ్చరిక మాత్రమే, రుజువు కాదు.",
   "A test that could help needs your permission to send the photo to our server.":

@@ -159,10 +159,12 @@ def report(fit: VoiceFit) -> str:
     usable = fit.slope > 0
     cutoff, slope = float(f"{fit.cutoff:.4g}"), round(fit.slope, 3)
     lines = [f"Fitted on {fit.n_real} real and {fit.n_fake} fake clips.", ""]
-    lines.append("Paste into server/app/thresholds.py, replacing the two lines there:" if usable
+    lines.append("Paste into server/app/thresholds.py, replacing the lines there:" if usable
                  else "Do NOT paste these. Fake clips did not score higher than real ones:")
-    lines += [f"VOICE_CUTOFF = {cutoff}", f"VOICE_SLOPE = {slope}",
-              f"(now: VOICE_CUTOFF = {t.VOICE_CUTOFF}, VOICE_SLOPE = {t.VOICE_SLOPE})", ""]
+    lines += [f"VOICE_CUTOFF = {cutoff}", f"VOICE_SLOPE = {slope}"]
+    if usable:
+        lines.append("VOICE_FITTED = True")
+    lines += [f"(now: VOICE_CUTOFF = {t.VOICE_CUTOFF}, VOICE_SLOPE = {t.VOICE_SLOPE}, VOICE_FITTED = {t.VOICE_FITTED})", ""]
     if usable:
         lines += [f"Optional, so the voice signs agree with the new probability the way other tests do "
                   f"(weak from {SIGN_WEAK_AT}, strong from {SIGN_STRONG_AT}, as SIGN in engine/src/thresholds.ts):",

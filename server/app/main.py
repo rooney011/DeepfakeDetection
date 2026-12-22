@@ -121,7 +121,14 @@ def create_app(models: dict | None = None) -> FastAPI:
         except ClipError as error:
             return TestResult(id="voice", sign="not_useful", finding=str(error), ms=ms_since(t0))
         sign = t.voice_sign(p_fake)
-        return TestResult(id="voice", probability=t.voice_probability(p_fake), sign=sign, finding=VOICE_WORDS[sign], ms=ms_since(t0))
+        return TestResult(
+            id="voice",
+            source="real" if t.VOICE_FITTED else "sample",  # the probability mapping is a placeholder until fitted
+            probability=t.voice_probability(p_fake),
+            sign=sign,
+            finding=VOICE_WORDS[sign],
+            ms=ms_since(t0),
+        )
 
     def face_result(images: list[np.ndarray], what: str) -> TestResult:
         t0 = time.perf_counter()

@@ -492,14 +492,76 @@ describe("agent can be stopped", () => {
     };
     const plain = await stopWith([new PlainError(left)]);
     expect(plain.steps[1]?.result).toMatchObject({ status: "failed", finding: left });
+    const cutOff = await stopWith([new PlainError("The call was cut off. Try again.")]);
+    expect(cutOff.steps[1]?.result).toMatchObject({ status: "failed", finding: "The call was cut off. Try again." });
     for (const reason of [[], [new Error("call ended")], [new PlainError("  ")]]) {
       const other = await stopWith(reason);
       expect(other.steps[1]?.result).toMatchObject({ status: "failed", finding: failedFinding });
-      // The answer and its reason do not depend on why the check stopped.
-      expect([other.answer, other.reason, other.nextStep]).toEqual([plain.answer, plain.reason, plain.nextStep]);
+      // Any stop other than the person leaving reads as a connection problem, a cut-off call included.
+      expect([other.answer, other.reason, other.nextStep]).toEqual([cutOff.answer, cutOff.reason, cutOff.nextStep]);
     }
-    expect(plain.answer).toBe("inconclusive");
-    expect(plain.reason).toBe("Some tests could not finish, so there is not enough to go on.");
+    expect(cutOff.answer).toBe("inconclusive");
+    expect(cutOff.reason).toBe("Some tests could not finish, so there is not enough to go on.");
+    expect(cutOff.nextStep).toBe("Check your connection and try again.");
+  });
+
+  it("treats the other person leaving the call as a warning (team decision, 22 Dec)", async () => {
+    const left = "The other person left the call.";
+    const warning = "The other person left the call before the check finished. That is a warning, not proof.";
+    const next = "Do not act on anything from this call until you can check with the person another way.";
+
+    // The page stops the check with the call's reason while a move runs.
+    const hangUp = new AbortController();
+    const stopped = await runAgent(
+      input({
+        kind: "live",
+        signal: hangUp.signal,
+        runners: {
+          live_look: runner(result("live_look", 0.1)),
+          live_turn: () => {
+            setTimeout(() => hangUp.abort(new PlainError(left)), 5);
+            return new Promise<TestResult>(() => {});
+          },
+        },
+      }),
+    );
+    expect([stopped.answer, stopped.reason, stopped.nextStep]).toEqual(["inconclusive", warning, next]);
+
+    // A move fails with it, as the call session does once the other person has gone.
+    const thrown = await runAgent(
+      input({
+        kind: "live",
+        runners: {
+          live_look: runner(result("live_look", 0.1)),
+          live_turn: async () => {
+            throw new PlainError(left);
+          },
+        },
+      }),
+    );
+    expect(thrown.steps.map((s) => s.result.finding)).toContain(left);
+    expect([thrown.answer, thrown.reason, thrown.nextStep]).toEqual(["inconclusive", warning, next]);
+
+    // They left before the check began.
+    const early = new AbortController();
+    early.abort(new PlainError(left));
+    const before = await runAgent(input({ kind: "live", signal: early.signal, runners: { live_look: runner(result("live_look", 0.1)) } }));
+    expect(before.steps).toEqual([]);
+    expect([before.answer, before.reason]).toEqual(["inconclusive", warning]);
+  });
+
+  it("never gives the leaving warning outside a live check", async () => {
+    const report = await runAgent(
+      input({
+        runners: {
+          quality: runner(result("quality", null)),
+          photo: async () => {
+            throw new PlainError("The other person left the call.");
+          },
+        },
+      }),
+    );
+    expect(report.reason).not.toMatch(/left the call/);
   });
 
   it("runs nothing when the check was stopped before it began", async () => {

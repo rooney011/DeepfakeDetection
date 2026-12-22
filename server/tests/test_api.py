@@ -77,8 +77,17 @@ def test_voice_strong_sign():
     r = client(FakeVoice(0.01)).post("/check/voice", files={"file": ("a.wav", b"123")}, data={"consent": "true"})
     body = r.json()
     assert r.status_code == 200
-    assert body["id"] == "voice" and body["source"] == "real" and body["sign"] == "strong_fake"
+    assert body["id"] == "voice" and body["sign"] == "strong_fake"
     assert body["probability"] > 0.9
+
+
+def test_voice_is_marked_sample_until_fitted(monkeypatch):
+    monkeypatch.setattr(t, "VOICE_FITTED", False)
+    r = client(FakeVoice(0.01)).post("/check/voice", files={"file": ("a.wav", b"123")}, data={"consent": "true"})
+    assert r.json()["source"] == "sample"
+    monkeypatch.setattr(t, "VOICE_FITTED", True)
+    r = client(FakeVoice(0.01)).post("/check/voice", files={"file": ("a.wav", b"123")}, data={"consent": "true"})
+    assert r.json()["source"] == "real"
 
 
 def test_voice_bands_follow_the_cutoff():

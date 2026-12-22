@@ -25,6 +25,9 @@ VOICE_STRONG_FROM = 0.00346
 # PLACEHOLDER mapping to a probability until we fit a logistic on our own recordings:
 # the cut-off maps to 0.5 and the strong band starts at 0.9.
 VOICE_SLOPE = 1.858
+# False until VOICE_CUTOFF and VOICE_SLOPE are fitted on our own recordings (scripts/fit_voice.py prints the line).
+# Until then every scored voice result is marked "sample", so the report shows "Sample" (CLAUDE.md section 3, rule 1).
+VOICE_FITTED = False
 
 # Face-swap model GenD: not tuned on our cameras yet, so it may give a weak sign at most (CLAUDE.md section 8).
 FACE_MAX_PROBABILITY = 0.75

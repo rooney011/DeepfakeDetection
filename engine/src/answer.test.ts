@@ -118,6 +118,21 @@ describe("inconclusive", () => {
     expect(d.cause).toBe("instructions_not_followed");
   });
 
+  it("treats the other person leaving a live check as a warning, before a refused move", () => {
+    const failed = result("live_turn", null, { status: "failed", sign: "not_useful" });
+    const live = { ...photoInput([result("live_look", 0.1), failed]), kind: "live" as const, stopped: true };
+    expect(decide({ ...live, personLeft: true })).toMatchObject({ answer: "inconclusive", cause: "person_left" });
+    expect(decide({ ...live, personLeft: false }).cause).toBe("tests_failed");
+    const refusedThenLeft = { ...photoInput([result("live_look", 0.1), notUseful("live_turn")]), kind: "live" as const };
+    expect(decide({ ...refusedThenLeft, personLeft: true }).cause).toBe("person_left");
+    // Leaving never hides strong signs: those still give Likely manipulated.
+    expect(decide({ ...photoInput([result("live_look", 0.99), result("live_turn", 0.99)]), kind: "live", personLeft: true }).answer).toBe(
+      "likely_manipulated",
+    );
+    // Only a live check has another person in it.
+    expect(decide({ ...photoInput([result("quality", null), failed]), personLeft: true }).cause).not.toBe("person_left");
+  });
+
   it("does not blame the person when a live step failed or timed out", () => {
     const failed = result("live_turn", null, { status: "failed", sign: "not_useful" });
     const d = decide({ ...photoInput([result("live_look", 0.1), failed]), kind: "live" });

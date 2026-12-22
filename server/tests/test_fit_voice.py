@@ -89,6 +89,7 @@ def test_report_lines_paste_as_python(clips):
     exec("\n".join(line for line in text.splitlines() if line.startswith("VOICE_")), {}, pasted)
     assert pasted["VOICE_CUTOFF"] == pytest.approx(fit.cutoff, rel=1e-3)
     assert pasted["VOICE_SLOPE"] == pytest.approx(fit.slope, abs=1e-3)
+    assert pasted["VOICE_FITTED"] is True  # once fitted, voice results stop being marked "sample"
     # Weak from probability 0.6 and strong from 0.9, both above the 0.5 cut-off.
     assert pasted["VOICE_CUTOFF"] < pasted["VOICE_NONE_BELOW"] < pasted["VOICE_STRONG_FROM"]
     assert "real clips called fake" in text

@@ -9,6 +9,7 @@ export type Cause =
   | "confirmed"                   // likely_manipulated
   | "all_clear"                   // no_sign_found
   | "poor_quality"                // the rest are inconclusive, most important first
+  | "person_left"                 // live: the other person left the call before the check finished
   | "instructions_not_followed"
   | "needs_consent"
   | "no_second_test"
@@ -36,6 +37,11 @@ export interface DecideInput {
   timedOut: boolean;
   /** The page stopped the check (for example the user hung up) before every test had run. */
   stopped?: boolean;
+  /**
+   * Live check: the other person left the call before every test had run. A warning, like a refusal
+   * (CLAUDE.md section 5). A dropped connection is not this: it stays a connection problem.
+   */
+  personLeft?: boolean;
 }
 
 /** At or above the likely_manipulated limit, allowing for rounding (thresholds.ts, LIMIT_TOLERANCE). */
@@ -46,7 +52,7 @@ export const reachesManipulatedLimit = (likelihood: number): boolean =>
 const withinNoSignLimit = (likelihood: number): boolean => likelihood <= ANSWER.noSignMax + LIMIT_TOLERANCE;
 
 export function decide(input: DecideInput): Decision {
-  const { kind, results, refused, notReached, hasFace, consent, timedOut, stopped = false } = input;
+  const { kind, results, refused, notReached, hasFace, consent, timedOut, stopped = false, personLeft = false } = input;
   const likelihood = combinedLikelihood(results, kind);
 
   if (reachesManipulatedLimit(likelihood) && agreeingTests(results).length >= ANSWER.agreeingTestsNeeded) {
@@ -73,6 +79,7 @@ export function decide(input: DecideInput): Decision {
     // Only a finished quality check can say the media is too small or blurred; a crashed one cannot.
     const quality = findResult(results, "quality");
     if (quality?.status === "done" && quality.sign === "not_useful") return "poor_quality";
+    if (personLeft && kind === "live") return "person_left";
     // Only a finished live step can mean the person did not follow; a failed or timed-out one cannot.
     if (results.some((r) => r.id.startsWith("live_") && r.status === "done" && r.sign === "not_useful")) {
       return "instructions_not_followed";
