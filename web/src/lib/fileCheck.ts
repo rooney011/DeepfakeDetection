@@ -76,6 +76,15 @@ export function faceFinder(): Promise<FaceFinder | undefined> {
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const TOO_BIG = "The file is larger than 25 MB.";
 
+/** Rejects as soon as the signal is aborted (at once if it already is), so a Stop does not wait for a download. */
+function stopped(signal: AbortSignal): Promise<never> {
+  return new Promise((_, reject) => {
+    const fail = () => reject(new Error("Stopped."));
+    if (signal.aborted) fail();
+    else signal.addEventListener("abort", fail, { once: true });
+  });
+}
+
 /** What the check is doing before its first step, so the page can say so. */
 export type FilePhase = "loading_model" | "checking" | "sending";
 
@@ -101,7 +110,10 @@ export interface FileCheckInput {
 export async function runFileCheck({ file, kind, consent, serverUrl, signal, onPhase, onStep }: FileCheckInput): Promise<Report> {
   if (kind === "photo") {
     onPhase?.("loading_model");
-    const [loadedModel, loadedFinder] = await Promise.all([photoModel(), faceFinder()]);
+    const loading = Promise.all([photoModel(), faceFinder()]);
+    loading.catch(() => undefined); // it carries on for the next check; a late failure must not go unhandled
+    // Stop works while the model is still loading: the load keeps going in the background for the next check.
+    const [loadedModel, loadedFinder] = await (signal ? Promise.race([loading, stopped(signal)]) : loading);
     onPhase?.("checking");
     return checkPhoto({
       file,

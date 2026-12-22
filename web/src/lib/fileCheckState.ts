@@ -80,6 +80,10 @@ export function useFileCheck(resultPage: (id: string) => string): FileCheckState
       const say = (text: string) => {
         if (mounted.current && !controller.signal.aborted) setLine(text);
       };
+      // Rule 1: a sample result says "Sample" here too, as the report does. Once one step is a sample, the
+      // likelihood is marked for the rest of the check.
+      let sampleSeen = false;
+      const sampleMark = ` (${translate("Sample", lang)})`;
       void runFileCheck({
         file,
         kind: picked,
@@ -87,8 +91,13 @@ export function useFileCheck(resultPage: (id: string) => string): FileCheckState
         serverUrl: serverUrl(),
         signal: controller.signal,
         onPhase: (phase) => say(PHASE_WORDS[phase](picked)),
-        onStep: (step, likelihood) =>
-          say(`${TEST_NAMES[step.test]}: ${translate(step.result.finding, lang)} Likelihood ${formatLikelihood(likelihood)}.`),
+        onStep: (step, likelihood) => {
+          const sample = step.result.source === "sample";
+          if (sample) sampleSeen = true;
+          const finding = translate(step.result.finding, lang) + (sample ? sampleMark : "");
+          const chance = formatLikelihood(likelihood) + (sampleSeen ? sampleMark : "");
+          say(`${TEST_NAMES[step.test]}: ${finding} Likelihood ${chance}.`);
+        },
       })
         .then((report) => {
           if (!mounted.current) return; // left the page: nothing to show, nothing saved

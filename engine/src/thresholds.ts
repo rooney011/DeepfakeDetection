@@ -193,6 +193,15 @@ export const LIVE = {
    * the face; 0.07 to 0.09 with fingers resting on one cheek, which must not count. Starting guess.
    */
   hiddenChange: 0.25,
+  /**
+   * The picture change counts only while the head is posed as in the face it is compared with: within this many
+   * degrees, all of roll, pitch and yaw together. Beyond it the change is unknown, never hidden. Measured on 23 Dec on
+   * one still face with no hand, the head rolled: 4 degrees gives 0.06 to 0.08, 6 degrees 0.14, 8 degrees 0.24 to 0.25,
+   * 10 degrees 0.30 to 0.33, so a tilt alone would read as a hidden face. MediaPipe's pose followed the roll to within
+   * 1.7 degrees, moved 1.8 degrees on a 320 x 240 call at JPEG quality 30 and about 3 degrees under a palm covering half
+   * the face. Starting guess.
+   */
+  poseDegrees: 5,
   /** The resting yaw comes from the last this-many look frames whose yaws agree... Starting guess. */
   restFrames: 5,
   /** ...to within this many degrees of each other. Starting guess. */

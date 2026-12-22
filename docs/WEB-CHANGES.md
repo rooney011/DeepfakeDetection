@@ -84,3 +84,14 @@ For Pavan. Claude Code connected your screens to the engine and the model server
 - `/caller`, `/check-caller`, `/m/caller`: the number from the pop-up is removed from the address bar as soon as it is read. Nothing changes on screen.
 - Live check: when the other person leaves partway, the result card now reads "The other person left the call before the check finished. That is a warning, not proof." with the next step "Do not act on anything from this call until you can check with the person another way."
 - Voice results show "Sample" until the voice test is fitted on our own recordings.
+
+## Changed on 23 December (review fixes and team decisions)
+
+- `/check-person` and `/m/person` (checker): new line in the "Your link" card, in the card's existing grey line style: "During the call, your camera and microphone go to the other person. We do not record the call." (team decision: the checker's video stays on, with a notice). Restyle or move it as you like.
+- Dashboard chips: "Sent to our server with consent" now shows only when a server test finished. When a server test was tried but failed, the chip reads "Server test did not finish" (new wording, yours to change). Otherwise "Nothing uploaded".
+- Check a file: the progress line under the picker can end in "(Sample)", after the finding and after the likelihood, for example "Voice test: ... (Sample) Likelihood 1.00 (Sample)."
+- Check a file: Stop while the photo model is still downloading now shows "Stopped. No report was saved." at once, and the picker is ready again.
+- Report screens (`/reports`, `/m/result`, `/m/report`): a link with an id that is not on this device shows the fixed sample (marked "Sample") instead of the latest real report. A line such as "This report is not on this device" would be clearer; wording and placement are yours.
+- Check a person, both sides: Hang up or Leave while the camera is still opening goes back to "No call yet". A broken join link no longer asks for the camera; it shows the same "This call link is not valid. Ask for a new link." as before.
+- Caller check: a new caller link (even from the same number) clears the pressed buttons, the picks and the result card.
+- With site storage blocked, every page opens (some showed "Application error" before). Settings are then not saved.

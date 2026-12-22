@@ -32,7 +32,7 @@ export { LiveTracker, type TrackerOptions } from "./live/tracker";
 export { serverHealth, serverRunners, videoRunners, type ServerHealth, type ServerOptions } from "./remote/client";
 export { translate, translateCaller, translateReport, type Lang } from "./i18n/translate";
 export { fitLiveLimits, type FitOptions, type LabelledSession, type LiveFit, type StepFit } from "./live/fit";
-export { callWords, joinCall, makeRoomCode, roomUrl, type Call, type CallMessage, type CallState, type JoinOptions } from "./call/room";
+export { ROOM_CODE_PATTERN, callWords, joinCall, makeRoomCode, roomUrl, type Call, type CallMessage, type CallState, type JoinOptions } from "./call/room";
 export {
   INSTRUCTIONS,
   onInstruction,

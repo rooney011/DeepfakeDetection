@@ -89,6 +89,8 @@ export function useCheckerCall() {
   const callRef = useRef<Call | null>(null);
   const cameraRef = useRef<MediaStream | null>(null);
   const checkRef = useRef<AbortController | null>(null);
+  /** Counts each Start and each Hang up: a camera that opens after Hang up (or after a newer Start) is turned off. */
+  const startRef = useRef(0);
   const mounted = useRef(true);
 
   const [code, setCode] = useState("");
@@ -111,6 +113,7 @@ export function useCheckerCall() {
     return () => {
       // Leaving the page: stop the check, hang up, and turn this camera off.
       mounted.current = false;
+      startRef.current++;
       checkRef.current?.abort();
       callRef.current?.close();
       callRef.current = null;
@@ -130,19 +133,21 @@ export function useCheckerCall() {
     setLikelihood(null);
     setLikelihoodSample(false);
     setMoves(NO_MOVES);
+    const mine = ++startRef.current;
     setPhase("opening");
     let camera: MediaStream;
     try {
       // The offer carries this side's tracks, so the checker needs a camera and microphone too (call/room.ts).
       camera = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
     } catch {
-      if (mounted.current) {
+      if (mounted.current && startRef.current === mine) {
         setPhase("idle");
         setProblem(callPageWords.cameraRefused);
       }
       return;
     }
-    if (!mounted.current) {
+    if (!mounted.current || startRef.current !== mine) {
+      // Hung up (or started again) while the camera was opening: turn it off at once.
       stopTracks(camera);
       return;
     }
@@ -271,8 +276,14 @@ export function useCheckerCall() {
   const stopCheck = useCallback(() => checkRef.current?.abort(), []);
 
   const hangUp = useCallback(() => {
+    startRef.current++; // a camera still opening is turned off as soon as it opens
     checkRef.current?.abort();
-    callRef.current?.close(); // call.ended then clears the video and makes a new link
+    const call = callRef.current;
+    if (call && call.state !== "ended") {
+      call.close(); // call.ended then clears the video and makes a new link
+    } else {
+      setPhase((now) => (now === "opening" ? "idle" : now));
+    }
     stopTracks(cameraRef.current);
     cameraRef.current = null;
   }, []);

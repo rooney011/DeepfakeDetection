@@ -15,16 +15,27 @@ export function serverUrl(): string {
   return savedServerUrl() || defaultServerUrl();
 }
 
+// The browser may block this site's storage (for example with cookies blocked): then nothing is saved, the
+// defaults apply, and the page still opens.
+
 export function setServerUrl(url: string): void {
   const clean = url.trim().replace(/\/+$/, "");
-  if (clean) window.localStorage.setItem(SERVER_KEY, clean);
-  else window.localStorage.removeItem(SERVER_KEY);
+  try {
+    if (clean) window.localStorage.setItem(SERVER_KEY, clean);
+    else window.localStorage.removeItem(SERVER_KEY);
+  } catch {
+    // storage blocked: not saved
+  }
 }
 
 /** The address typed in Settings, or "" when none is saved and serverUrl() uses the default. */
 export function savedServerUrl(): string {
   if (typeof window === "undefined") return "";
-  return window.localStorage.getItem(SERVER_KEY) ?? "";
+  try {
+    return window.localStorage.getItem(SERVER_KEY) ?? "";
+  } catch {
+    return ""; // storage blocked
+  }
 }
 
 /** What serverUrl() gives when no address is saved: the build's NEXT_PUBLIC_DFD_SERVER, else this site's /api. */
@@ -69,10 +80,19 @@ export function serverHealthLine(health: ServerHealth | null): string {
 
 export function language(): Lang {
   if (typeof window === "undefined") return "en";
-  const saved = window.localStorage.getItem(LANG_KEY);
+  let saved: string | null = null;
+  try {
+    saved = window.localStorage.getItem(LANG_KEY);
+  } catch {
+    // storage blocked: English
+  }
   return saved === "te" || saved === "hi" ? saved : "en";
 }
 
 export function setLanguage(lang: Lang): void {
-  window.localStorage.setItem(LANG_KEY, lang);
+  try {
+    window.localStorage.setItem(LANG_KEY, lang);
+  } catch {
+    // storage blocked: not saved
+  }
 }

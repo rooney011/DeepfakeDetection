@@ -30,5 +30,9 @@ export function findReport(id: string): Report | undefined {
 }
 
 export function clearReports(): void {
-  window.localStorage.removeItem(KEY);
+  try {
+    window.localStorage.removeItem(KEY);
+  } catch {
+    // storage blocked: nothing was saved
+  }
 }

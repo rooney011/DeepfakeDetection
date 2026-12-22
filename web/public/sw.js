@@ -294,11 +294,20 @@ async function refreshPage(cache, url, key, kept) {
 async function networkFirst(event, key, page) {
   const cache = await caches.open(CACHE);
   const kept = await cache.match(key, { ignoreVary: true, ignoreSearch: page });
+  let saving = Promise.resolve();
   const fromNetwork = fetch(event.request).then(async (response) => {
-    await keepAnswer(cache, key, page, response, kept);
+    if (page) {
+      await keepAnswer(cache, key, true, response, kept);
+      return response;
+    }
+    // An engine file: answer as soon as the headers are here and save the copy alongside, so a changed file (a
+    // re-tuned model, 24 MB) reaches the page before the 4 s wait gives up and serves the old copy.
+    if (keepable(response) && !unchanged(response, kept)) {
+      saving = store(cache, key, response.clone()).catch(() => undefined);
+    }
     return response;
   });
-  event.waitUntil(fromNetwork.catch(() => undefined));
+  event.waitUntil(fromNetwork.then(() => saving, () => undefined));
   if (!kept) return fromNetwork.catch(() => (page ? offlinePage() : Response.error()));
   let answered = false;
   const network = fromNetwork.then(

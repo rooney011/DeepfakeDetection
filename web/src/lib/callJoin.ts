@@ -3,7 +3,7 @@
 // this device and no result is ever shown here. onInstruction drops any other text, so whoever runs the "check"
 // cannot put their own words (such as a request for an OTP) on this screen.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { joinCall, onInstruction, translate, type Call } from "@dfd/engine";
+import { ROOM_CODE_PATTERN, callWords, joinCall, onInstruction, translate, type Call } from "@dfd/engine";
 import { type CallPhase, callPageWords } from "./callChecker";
 import { language, serverUrl } from "./settings";
 
@@ -31,6 +31,8 @@ export function useJoinedCall(code: string | null) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const callRef = useRef<Call | null>(null);
   const cameraRef = useRef<MediaStream | null>(null);
+  /** Counts each Join and each Leave: a camera that opens after Leave (or after a newer Join) is turned off at once. */
+  const startRef = useRef(0);
   const mounted = useRef(true);
 
   const [phase, setPhase] = useState<CallPhase>("idle");
@@ -45,6 +47,7 @@ export function useJoinedCall(code: string | null) {
     return () => {
       // Leaving the page: hang up and turn the camera off.
       mounted.current = false;
+      startRef.current++;
       callRef.current?.close();
       callRef.current = null;
       cameraRef.current?.getTracks().forEach((track) => track.stop());
@@ -57,18 +60,27 @@ export function useJoinedCall(code: string | null) {
     const lang = language();
     setProblem(null);
     setCheckOver(false);
+    // A missing or broken code ends at once with "This call link is not valid. Ask for a new link.", before the
+    // camera is asked for (the room would refuse the code anyway).
+    if (!ROOM_CODE_PATTERN.test(code)) {
+      setPhase("ended");
+      setProblem(translate(callWords.badLink, lang));
+      return;
+    }
+    const mine = ++startRef.current;
     setPhase("opening");
     let camera: MediaStream;
     try {
       camera = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
     } catch {
-      if (mounted.current) {
+      if (mounted.current && startRef.current === mine) {
         setPhase("idle");
         setProblem(callPageWords.cameraRefused);
       }
       return;
     }
-    if (!mounted.current) {
+    if (!mounted.current || startRef.current !== mine) {
+      // Left (or joined again) while the camera was opening: turn it off at once.
       camera.getTracks().forEach((track) => track.stop());
       return;
     }
@@ -79,7 +91,6 @@ export function useJoinedCall(code: string | null) {
       void own.play().catch(() => undefined);
     }
     setHasVideo(true);
-    // A missing or broken code ends the call at once with "This call link is not valid. Ask for a new link."
     const call = joinCall({ serverUrl: serverUrl(), code, localStream: camera });
     callRef.current = call;
     setPhase(call.state);
@@ -128,7 +139,13 @@ export function useJoinedCall(code: string | null) {
   }, [code]);
 
   const leave = useCallback(() => {
-    callRef.current?.close(); // call.ended stops the camera and clears the screen
+    startRef.current++; // a camera still opening is turned off as soon as it opens
+    const call = callRef.current;
+    if (call && call.state !== "ended") {
+      call.close(); // call.ended stops the camera and clears the screen
+    } else {
+      setPhase((now) => (now === "opening" ? "idle" : now));
+    }
   }, []);
 
   return {

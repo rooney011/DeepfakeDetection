@@ -113,17 +113,20 @@ export function callerView(answers: CallerAnswers, picked: readonly SecretItem[]
 /**
  * The caller's number from the Android pop-up's link (<web>/caller#n=<number>), kept in this page's memory only.
  * Never stored, logged or sent: browsers do not send the part after "#" to a server, and nothing here does either.
- * The page reads it once and removes it from the address bar at once, so it is not left on screen or in the
- * history entry (CLAUDE.md section 5, caller rules).
+ * The page reads it once and removes it from the address bar at once, so it is not left on screen (CLAUDE.md
+ * section 5, caller rules). The browser keeps its own record of the address the page was opened with.
+ * reads counts the links read, so a new call (even from the same number) can start with fresh answers.
  */
-export function useCallerNumber(): string | null {
+export function useCallerNumber(): { number: string | null; reads: number } {
   const [number, setNumber] = useState<string | null>(null);
+  const [reads, setReads] = useState(0);
   useEffect(() => {
     const read = () => {
       // Nothing after "#": keep the number already read. React runs this effect twice in development, and the
       // second run must not forget the number the first run took out of the address.
       if (!window.location.hash) return;
       setNumber(callerNumberFromLink(window.location.hash));
+      setReads((n) => n + 1);
       history.replaceState(history.state, "", window.location.pathname + window.location.search);
     };
     read();
@@ -131,14 +134,19 @@ export function useCallerNumber(): string | null {
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
   }, []);
-  return number;
+  return { number, reads };
 }
 
 /** Pavan's state for the caller screens, with the engine's result. */
 export function useCallerCheck() {
-  const number = useCallerNumber();
+  const { number, reads } = useCallerNumber();
   const [answers, setAnswers] = useState<CallerAnswers>({});
   const [picked, setPicked] = useState<SecretItem[]>([]);
+  // A new caller link: start again with no answers, so the last caller's answers never carry over.
+  useEffect(() => {
+    setAnswers({});
+    setPicked([]);
+  }, [reads]);
   const view = useMemo(() => callerView(answers, picked, number), [answers, picked, number]);
   const answer = (question: 0 | 1 | 2, value: YesNo) => {
     setAnswers((prev) => ({ ...prev, [question]: value }));

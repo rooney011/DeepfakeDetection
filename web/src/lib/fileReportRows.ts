@@ -20,10 +20,13 @@ export interface FileReportContent {
   sha256: string;
 }
 
-/** The report named in the address (?id=), or else the latest one on this device. Undefined when there is none. */
+/**
+ * The report named in the address (?id=), or the latest one on this device when the address names none. Undefined
+ * when there is none, and when the named report is not on this device: a link to one report never shows another.
+ */
 export function reportFromAddress(): Report | undefined {
   const id = new URLSearchParams(window.location.search).get("id");
-  return (id ? findReport(id) : undefined) ?? latestReport();
+  return id ? findReport(id) : latestReport();
 }
 
 const PLAIN = "#f4f4f5";

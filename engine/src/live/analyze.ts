@@ -22,7 +22,7 @@ export interface Frame {
   /**
    * How different the picture inside the face box looks from the face just before the hand came: 1 minus the
    * correlation of two small grey thumbnails, 0 = the same. Left out or null when there is nothing to compare,
-   * as in frames saved before 22 Dec.
+   * as in frames saved before 22 Dec, or when the face is found with its head posed differently (see FaceBefore).
    */
   faceChange?: number | null;
   /**
@@ -140,6 +140,88 @@ export function pictureChange(a: ArrayLike<number>, b: ArrayLike<number>): numbe
   const flat = 3 * 3 * n; // a standard deviation under 3 grey levels
   if (saa < flat || sbb < flat) return 1;
   return Math.min(1, Math.max(0, 1 - sab / Math.sqrt(saa * sbb)));
+}
+
+/**
+ * Degrees between the head poses in two of MediaPipe's facial transformation matrices (4 x 4, column-major): the angle
+ * of the one rotation that turns one pose into the other, so roll, pitch and yaw all count. Scale is taken out first.
+ * NaN when a matrix is too short or has an empty or unreadable column.
+ */
+export function poseAngle(a: ArrayLike<number>, b: ArrayLike<number>): number {
+  if (a.length < 11 || b.length < 11) return Number.NaN;
+  let trace = 0;
+  for (let c = 0; c < 3; c++) {
+    let aa = 0;
+    let bb = 0;
+    let ab = 0;
+    for (let r = 0; r < 3; r++) {
+      const x = a[c * 4 + r] ?? Number.NaN;
+      const y = b[c * 4 + r] ?? Number.NaN;
+      aa += x * x;
+      bb += y * y;
+      ab += x * y;
+    }
+    if (!(aa > 0 && bb > 0 && Number.isFinite(aa) && Number.isFinite(bb))) return Number.NaN;
+    trace += ab / Math.sqrt(aa * bb);
+  }
+  return (Math.acos(Math.min(1, Math.max(-1, (trace - 1) / 2))) * 180) / Math.PI;
+}
+
+/** What the tracker reads in one frame of the hand move, for FaceBefore.step. */
+export interface FaceView {
+  /** The grey thumbnail where the face is, or was last seen. Null if it could not be read. */
+  now: Float64Array | null;
+  /** This frame's facial transformation matrix, or null if the tracker gave none. */
+  pose: ArrayLike<number> | null;
+  faceFound: boolean;
+  handOverFace: boolean;
+}
+
+/**
+ * The face from before the hand, which each frame of the hand move is compared with to give Frame.faceChange.
+ * A head that tilts or turns by 10 degrees changes the picture as much as a hand does (LIVE.poseDegrees), so:
+ * - a frame where the face is found at a pose more than LIVE.poseDegrees from that face's, or with no pose, gives
+ *   null: unknown, never hidden;
+ * - a frame with no face is compared as it is. A face the tracker lost already counts as hidden;
+ * - only a frame with the face found and no hand replaces that face: at once when the pose is the same and the picture
+ *   changed by less than LIVE.hiddenChange; when the pose is not the same, after LIVE.handClearFrames such frames in a
+ *   row, so it follows a head that tilted and stayed tilted. A frame at the same pose whose picture changed by
+ *   LIVE.hiddenChange or more never replaces it: the hand tracker may have missed a hand there.
+ */
+export class FaceBefore {
+  private face: { thumb: Float64Array; pose: number[] | null } | null = null;
+  /** Frames in a row with the face found, no hand, and a pose not the same as the face's. */
+  private posedApart = 0;
+
+  /** This frame's picture change against the face from before the hand, or null when unknown. */
+  step({ now, pose, faceFound, handOverFace }: FaceView): number | null {
+    const before = this.face;
+    const samePose =
+      before !== null && before.pose !== null && pose !== null && poseAngle(before.pose, pose) <= LIVE.poseDegrees + LIMIT_TOLERANCE;
+    const change = now && before && (samePose || !faceFound) ? pictureChange(before.thumb, now) : null;
+    if (!(now && faceFound && !handOverFace)) {
+      this.posedApart = 0;
+    } else if (!before) {
+      this.keep(now, pose);
+    } else if (samePose) {
+      this.posedApart = 0;
+      if (change !== null && change < LIVE.hiddenChange) this.keep(now, pose);
+    } else if (++this.posedApart >= LIVE.handClearFrames) {
+      this.keep(now, pose);
+    }
+    return change;
+  }
+
+  /** Forget the face: the next hand move starts afresh. */
+  reset(): void {
+    this.face = null;
+    this.posedApart = 0;
+  }
+
+  private keep(thumb: Float64Array, pose: ArrayLike<number> | null): void {
+    this.face = { thumb, pose: pose === null ? null : Array.from(pose) };
+    this.posedApart = 0;
+  }
 }
 
 /** Starting guess: the glitch rate mapped to a chance of a swapped face. */

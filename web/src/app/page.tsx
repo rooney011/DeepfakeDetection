@@ -104,7 +104,8 @@ function loadContent(): DashContent {
       ...(v.sample ? [v.sampleWord] : []),
       v.type,
       ...(v.ranOnPhone ? ["Ran on this phone"] : []),
-      v.usedServer ? "Sent to our server with consent" : "Nothing uploaded",
+      // Only what we know: sent when a server test finished; a failed one may or may not have sent the file.
+      v.serverDone ? "Sent to our server with consent" : v.usedServer ? "Server test did not finish" : "Nothing uploaded",
     ],
     which: mark("Latest check"),
     sample: v.sample ? v.sampleWord : null,

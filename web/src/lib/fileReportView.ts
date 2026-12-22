@@ -72,6 +72,11 @@ export interface ReportView {
   createdAt: string;
   /** A server test was tried (sent, or tried to send). Skipped ones do not count: nothing was sent for them. */
   usedServer: boolean;
+  /**
+   * A server test finished, so the file did reach our server. A failed server test may have stopped before anything
+   * was sent (no network, a file over 25 MB) or after, so it proves neither (team decision, 23 Dec).
+   */
+  serverDone: boolean;
   /** Every test that was tried ran on the server, as for a voice note. */
   onlyServer: boolean;
   /** At least one test ran on this device. */
@@ -112,6 +117,7 @@ export function viewReport(report: Report, lang: Lang): ReportView {
     sha256: r.sha256,
     createdAt: r.createdAt,
     usedServer: tried.some(onServer),
+    serverDone: r.steps.some((s) => onServer(s) && s.result.status === "done"),
     onlyServer: tried.length > 0 && tried.every(onServer),
     ranOnPhone: tried.some((s) => !onServer(s)),
     testsRun: tried.length,

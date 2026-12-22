@@ -173,6 +173,10 @@ export default function CheckPersonPage() {
             <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
               Send it to the person you want to check. They open it in their browser.
             </span>
+            {/* Team decision, 23 Dec: the checker's video is sent too, so say so. Text only, in Pavan's line style. */}
+            <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
+              During the call, your camera and microphone go to the other person. We do not record the call.
+            </span>
             <div style={{ alignSelf: "flex-start", display: "flex", flexWrap: "wrap", gap: "10px" }}>
               <button type="button" className="cta" onClick={() => void c.copyLink()} style={ctaButton}>
                 {c.copied === "yes" ? "Copied" : c.copied === "failed" ? "Could not copy" : "Copy link"}

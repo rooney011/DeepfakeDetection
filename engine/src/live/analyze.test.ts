@@ -3,6 +3,8 @@ import { LIVE } from "../thresholds";
 import { liveWords } from "../words";
 import {
   type Box,
+  FaceBefore,
+  type FaceView,
   type Frame,
   analyzeHand,
   analyzeLook,
@@ -16,6 +18,7 @@ import {
   handRate,
   lookDone,
   pictureChange,
+  poseAngle,
   restingYaw,
   THUMB_SIDE,
   turnDone,
@@ -343,6 +346,156 @@ describe("the face must be hidden during the hand pass (team decision, 22 Dec)",
     expect(faceHidden({ t: 0, face: box(), yaw: 0, handOverFace: true })).toBe(false);
     expect(faceHidden({ t: 0, face: box(), yaw: 0, handOverFace: true, faceChange: null })).toBe(false);
     expect(faceHidden({ t: 0, face: null, yaw: null, handOverFace: true })).toBe(true);
+  });
+});
+
+describe("a head that tilts or turns is not a hidden face", () => {
+  /** A column-major 4 x 4 head pose turned `deg` degrees around one axis, its rotation part scaled by `k`. */
+  const pose = (deg = 0, axis: "roll" | "yaw" | "pitch" = "roll", k = 1): number[] => {
+    const c = Math.cos((deg * Math.PI) / 180);
+    const s = Math.sin((deg * Math.PI) / 180);
+    const r = { roll: [c, s, 0, -s, c, 0, 0, 0, 1], yaw: [c, 0, -s, 0, 1, 0, s, 0, c], pitch: [1, 0, 0, 0, c, s, 0, -s, c] }[axis].map((v) => v * k);
+    return [...r.slice(0, 3), 0, ...r.slice(3, 6), 0, ...r.slice(6, 9), 0, 3, -2, -40, 1];
+  };
+  // Thumbnails in one plane: two at angle a and b apart have a picture change of exactly 1 - cos(a - b).
+  const n = THUMB_SIDE * THUMB_SIDE;
+  const centred = (v: number[]) => v.map((x) => x - v.reduce((sum, y) => sum + y, 0) / n);
+  const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, x, i) => sum + x * (b[i] ?? 0), 0);
+  const u = centred(Array.from({ length: n }, (_, i) => 40 * Math.sin(i * 0.9) + 25 * Math.cos(i / 5)));
+  const w0 = centred(Array.from({ length: n }, (_, i) => 30 * Math.cos(i * 1.7 + 0.3) + 20 * Math.sin(i / 3)));
+  const w1 = w0.map((x, i) => x - (dot(w0, u) / dot(u, u)) * (u[i] ?? 0));
+  const w = w1.map((x) => x * Math.sqrt(dot(u, u) / dot(w1, w1)));
+  const pic = (angle: number) => Float64Array.from(u, (x, i) => 120 + Math.cos(angle) * x + Math.sin(angle) * (w[i] ?? 0));
+  /** The angle between two thumbnails whose picture change is `change`. */
+  const apart = (change: number) => Math.acos(1 - change);
+
+  interface Shown {
+    pic: Float64Array;
+    pose?: number[] | null;
+    face?: boolean;
+    hand?: boolean;
+  }
+  const upright: Shown = { pic: pic(0) };
+  const times = (k: number, shown: Shown): Shown[] => Array.from({ length: k }, () => shown);
+  /** The hand move as the tracker reads it: each frame's picture change comes from one FaceBefore, as in tracker.ts. */
+  const run = (shown: Shown[]): Frame[] => {
+    const before = new FaceBefore();
+    return shown.map((s, i) => {
+      const found = s.face !== false;
+      const handOverFace = s.hand === true;
+      const view: FaceView = { now: s.pic, pose: found ? (s.pose === undefined ? pose() : s.pose) : null, faceFound: found, handOverFace };
+      return { t: i * 100, face: found ? box(100, 100) : null, yaw: found ? 0 : null, handOverFace, faceChange: before.step(view) };
+    });
+  };
+  const noPass = (f: Frame[]) => {
+    expect(f.map((_, i) => handDone(f.slice(0, i + 1))).some(Boolean)).toBe(false);
+    expect(handRate(f)).toBeNull();
+    expect(analyzeHand(f)).toMatchObject({ sign: "not_useful", probability: null, finding: liveWords.noHand });
+  };
+  const changes = (f: Frame[]) => f.map((x) => (typeof x.faceChange === "number" ? Number(x.faceChange.toFixed(3)) : x.faceChange));
+
+  it("measures the angle between two head poses, around any axis and whatever the scale", () => {
+    expect(LIVE.poseDegrees).toBe(5);
+    expect(poseAngle(pose(), pose())).toBeLessThan(1e-4);
+    for (const axis of ["roll", "yaw", "pitch"] as const) {
+      expect(poseAngle(pose(0, axis), pose(10, axis))).toBeCloseTo(10, 2);
+      expect(poseAngle(pose(10, axis), pose(0, axis))).toBeCloseTo(10, 2);
+    }
+    expect(poseAngle(pose(3), pose(-7))).toBeCloseTo(10, 2);
+    expect(poseAngle(pose(0), pose(10, "roll", 1.7))).toBeCloseTo(10, 2);
+    expect(poseAngle(pose(10, "yaw", 0.5), pose(0, "yaw", 2))).toBeCloseTo(10, 2);
+    expect(poseAngle(pose(), [1, 0, 0])).toBeNaN();
+    expect(poseAngle(pose(), new Array(16).fill(0))).toBeNaN();
+  });
+
+  it("makes the picture change unknown when the face is found at another pose, not hidden", () => {
+    for (const axis of ["roll", "yaw", "pitch"] as const) {
+      const before = new FaceBefore();
+      before.step({ now: pic(0), pose: pose(), faceFound: true, handOverFace: false });
+      expect(before.step({ now: pic(apart(0.4)), pose: pose(10, axis), faceFound: true, handOverFace: true })).toBeNull();
+      expect(before.step({ now: pic(apart(0.4)), pose: pose(4, axis), faceFound: true, handOverFace: true })).toBeCloseTo(0.4, 9);
+    }
+  });
+
+  it("does not count fingers resting on the cheek while the head tilts 10 degrees", () => {
+    // Measured on one still face: fingers on the cheek 0.08 upright, 0.38 with the head tilted 10 degrees.
+    const fingers: Shown = { pic: pic(apart(0.078)), hand: true };
+    const tilted: Shown = { pic: pic(apart(0.38)), pose: pose(10), hand: true };
+    const f = run([...times(5, upright), ...times(3, fingers), ...times(3, tilted), ...times(4, upright)]);
+    expect(changes(f)).toEqual([null, 0, 0, 0, 0, 0.078, 0.078, 0.078, null, null, null, 0, 0, 0, 0]);
+    noPass(f);
+    // The same pictures with the head held still would be a covered face: it is the pose that makes them unknown.
+    expect(handDone(run([...times(5, upright), ...times(3, fingers), ...times(3, { ...tilted, pose: pose() }), ...times(4, upright)]))).toBe(true);
+  });
+
+  it("follows a quick tilt, so a false hand on the still, tilted face is not a pass", () => {
+    expect(LIVE.handClearFrames).toBe(3);
+    const tilted: Shown = { pic: pic(apart(0.295)), pose: pose(10) };
+    const f = run([...times(3, upright), ...times(3, tilted), ...times(2, { ...tilted, hand: true }), ...times(3, tilted)]);
+    expect(changes(f)).toEqual([null, 0, 0, null, null, null, 0, 0, 0, 0, 0]);
+    noPass(f);
+    // A false hand that comes before the face has followed the tilt is unknown, not hidden.
+    noPass(run([...times(3, upright), tilted, ...times(2, { ...tilted, hand: true }), ...times(3, tilted)]));
+  });
+
+  it("keeps the face from before when a tilt lasts only one or two frames with no hand", () => {
+    for (const held of [1, 2]) {
+      const before = new FaceBefore();
+      const step = (v: Partial<FaceView>) => before.step({ now: pic(0), pose: pose(), faceFound: true, handOverFace: false, ...v });
+      step({});
+      for (let k = 0; k < held; k++) expect(step({ now: pic(apart(0.3)), pose: pose(10) })).toBeNull();
+      // Still the upright face: a covered upright face is hidden, the tilted face is unknown.
+      expect(step({ now: pic(apart(0.4)), handOverFace: true })).toBeCloseTo(0.4, 9);
+      expect(step({ now: pic(apart(0.3)), pose: pose(10) })).toBeNull();
+    }
+    // A frame with a hand, or with no face, starts the count again.
+    for (const pause of [{ handOverFace: true }, { faceFound: false, pose: null }]) {
+      const before = new FaceBefore();
+      const step = (v: Partial<FaceView>) => before.step({ now: pic(0), pose: pose(), faceFound: true, handOverFace: false, ...v });
+      step({});
+      const tiltedFace = { now: pic(apart(0.3)), pose: pose(10) };
+      step(tiltedFace);
+      step(tiltedFace);
+      step({ ...tiltedFace, ...pause });
+      expect(step(tiltedFace)).toBeNull();
+      expect(step(tiltedFace)).toBeNull();
+      expect(step({})).toBeCloseTo(0, 9); // the upright face is still the one compared with
+    }
+  });
+
+  it("still counts a real hand pass on a tilted head", () => {
+    const tilt = apart(0.295);
+    const tilted: Shown = { pic: pic(tilt), pose: pose(10) };
+    // The hand covers the face at the tilted pose; the pose wobbles 3 degrees under it (a palm moved it 3.3 when measured).
+    const covered = run([...times(3, upright), ...times(4, tilted), ...times(3, { pic: pic(tilt + apart(0.4)), pose: pose(13), hand: true }), ...times(3, tilted)]);
+    expect(changes(covered).slice(7, 10)).toEqual([0.4, 0.4, 0.4]);
+    expect(handDone(covered)).toBe(true);
+    expect(analyzeHand(covered)).toMatchObject({ sign: "none", finding: liveWords.steady });
+    // The face tracker loses the face under the hand.
+    const lost = run([...times(3, upright), ...times(4, tilted), ...times(3, { pic: pic(2), face: false, hand: true }), ...times(3, tilted)]);
+    expect(handDone(lost)).toBe(true);
+    expect(analyzeHand(lost)).toMatchObject({ sign: "none", finding: liveWords.steady });
+    // Upright all along, as before.
+    expect(handDone(run([...times(5, upright), ...times(3, { pic: pic(apart(0.4)), hand: true }), ...times(3, upright)]))).toBe(true);
+  });
+
+  it("does not let one changed frame at the same pose, with no hand found, replace the face", () => {
+    const before = new FaceBefore();
+    const step = (now: Float64Array) => before.step({ now, pose: pose(), faceFound: true, handOverFace: false });
+    expect(step(pic(0))).toBeNull();
+    expect(step(pic(apart(0.4)))).toBeCloseTo(0.4, 9);
+    expect(step(pic(0))).toBeCloseTo(0, 9);
+  });
+
+  it("makes a face found with no pose unknown, still compares a lost face, and forgets the face when reset", () => {
+    const before = new FaceBefore();
+    before.step({ now: pic(0), pose: pose(), faceFound: true, handOverFace: false });
+    expect(before.step({ now: pic(apart(0.4)), pose: null, faceFound: true, handOverFace: true })).toBeNull();
+    expect(before.step({ now: pic(apart(0.4)), pose: null, faceFound: false, handOverFace: true })).toBeCloseTo(0.4, 9);
+    expect(before.step({ now: null, pose: pose(), faceFound: true, handOverFace: true })).toBeNull();
+    before.reset();
+    expect(before.step({ now: pic(apart(0.4)), pose: pose(), faceFound: true, handOverFace: false })).toBeNull();
+    expect(before.step({ now: pic(0), pose: pose(), faceFound: true, handOverFace: false })).toBeCloseTo(0.4, 9);
   });
 });
 

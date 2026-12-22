@@ -1,8 +1,7 @@
 // Browser only: MediaPipe face and hand tracking on the video we receive, never on the other person's device.
 
 import { FaceLandmarker, FilesetResolver, HandLandmarker } from "@mediapipe/tasks-vision";
-import { LIVE } from "../thresholds";
-import { type Box, type Frame, THUMB_SIDE, greyThumbnail, handCoversFace, pictureChange } from "./analyze";
+import { type Box, FaceBefore, type Frame, THUMB_SIDE, greyThumbnail, handCoversFace } from "./analyze";
 
 /** The face box is drawn at this size, then averaged down to the thumbnail. */
 const CROP_SIDE = THUMB_SIDE * 4;
@@ -40,8 +39,8 @@ export class LiveTracker {
   private lastFace: Box | null = null;
   /** Set once MediaPipe has failed. Its graph stays broken, so every later frame fails too. */
   private broken = false;
-  /** The face's thumbnail from the last frame where it was seen with no hand on it, during the hand move. */
-  private before: Float64Array | null = null;
+  /** The face from before the hand, with its pose, during the hand move. A head pose change is not read as hidden. */
+  private readonly before = new FaceBefore();
   private canvas: OffscreenCanvas | HTMLCanvasElement | null = null;
 
   private constructor(
@@ -100,6 +99,7 @@ export class LiveTracker {
     const points = found.faceLandmarks[0];
     let face: Box | null = null;
     let yaw: number | null = null;
+    let pose: ArrayLike<number> | null = null;
     if (points && points.length > 0) {
       const xs = points.map((p) => p.x);
       const ys = points.map((p) => p.y);
@@ -109,21 +109,19 @@ export class LiveTracker {
       // Column-major 4x4 pose: yaw is the turn around the vertical axis.
       const m = found.facialTransformationMatrixes?.[0]?.data;
       yaw = m ? (Math.atan2(m[8] as number, m[10] as number) * 180) / Math.PI : null;
+      pose = m ?? null;
     }
     // A hand over the face often hides it from the face tracker. Look for the hand where the face was last seen,
     // so a covered face reads as covered, not as the hand gone.
     const target = this.lastFace;
     const handOverFace = withHands && target !== null && handCoversFace(this.hand.detectForVideo(video, t).landmarks, target);
-    // Is the face hidden? Compare the picture where the face is (or was last seen) with the face before the hand.
-    // Only in the hand move: the other moves do not need it.
+    // Is the face hidden? Compare the picture where the face is (or was last seen) with the face before the hand,
+    // only while the head is posed as it was then (FaceBefore). Only in the hand move: the other moves do not need it.
     let faceChange: number | null = null;
     if (withHands && target !== null) {
-      const now = this.thumbnail(video, target);
-      if (now && this.before) faceChange = pictureChange(this.before, now);
-      // Keep the face from before the hand. A frame the hand tracker missed but that looks changed does not replace it.
-      if (now && face && !handOverFace && (faceChange === null || faceChange < LIVE.hiddenChange)) this.before = now;
+      faceChange = this.before.step({ now: this.thumbnail(video, target), pose, faceFound: face !== null, handOverFace });
     } else {
-      this.before = null;
+      this.before.reset();
     }
     // The box is in this frame's pixels. The size goes with it, so a change of video size is not read as a jump.
     return { t, face, yaw, handOverFace, faceChange, videoWidth: w, videoHeight: h };
@@ -157,7 +155,7 @@ export class LiveTracker {
 
   close(): void {
     this.lastFace = null;
-    this.before = null;
+    this.before.reset();
     this.face.close();
     this.hand.close();
   }

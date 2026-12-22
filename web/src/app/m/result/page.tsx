@@ -2,7 +2,7 @@
 
 import { MobileShell } from "@/components/MobileShell";
 import { fileTestsHeading, findingWithSample, formatLikelihood, likelihoodLine, viewReport } from "@/lib/fileReportView";
-import { findReport, latestReport } from "@/lib/reports";
+import { reportFromAddress } from "@/lib/fileReportRows";
 import { language } from "@/lib/settings";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -59,10 +59,9 @@ const SAMPLE: ResultContent = {
   reportHref: "/m/report",
 };
 
-/** The report named in the address (?id=), or the latest one on this device, or the sample. */
+/** The report named in the address (?id=), or the latest one when it names none, or else the sample. */
 function loadContent(): ResultContent {
-  const id = new URLSearchParams(window.location.search).get("id");
-  const report = (id ? findReport(id) : undefined) ?? latestReport();
+  const report = reportFromAddress();
   if (!report) return SAMPLE;
   const v = viewReport(report, language());
   return {
