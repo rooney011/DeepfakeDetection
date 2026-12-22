@@ -1,0 +1,308 @@
+# DeepfakeDetection
+
+Everything a new Claude Code session needs to know about this project. `BUILD.md` holds the detailed engineering steps and the shared data types. If the two disagree, this file wins: fix `BUILD.md`.
+
+## 1. Snapshot
+
+| | |
+|---|---|
+| Event | 20-hour hackathon, started on the morning of 22 December 2026 (India time) |
+| Problem statement | PS-CYBER-02, "Agentic AI for Deepfake Detection and Authenticity Verification" |
+| It asks for | Images, video and audio, in real time, with a likelihood and an authenticity report, able to run on edge devices such as phones |
+| Team | Heart Pirates: BVS Aneesh, Ch Vishal, G Pavan. Charan leads the build |
+| Done | Pitch round, first judge review, first tuning of the photo model |
+| Now | Building the product |
+| Product name | Not decided. "Nijam" (Telugu for "truth") appears in a design draft as a placeholder only |
+
+### What exists and what does not
+
+| Part | Status |
+|---|---|
+| Photo model, tuned and calibrated | Ready: `models/photo_model_int8.onnx` |
+| Tuning scripts | Ready and tested: `training/` |
+| Voice model | Run once on 100 clips, not connected |
+| Face-swap model | Run once on 32 sample faces, not tuned, not trustworthy yet |
+| Live check, agent, evidence engine, report | Not started |
+| Website or app, server, Android pop-up | Not started |
+| Visual design | Drafts only, **nothing approved** (section 12) |
+
+Update this table whenever something changes.
+
+## 2. The idea
+
+> Other detectors only look at a fake. Ours makes it prove itself.
+
+The app helps a person decide whether to trust a photo, a voice, a video or a caller, at the moment before they act.
+
+1. **Check a file:** photo, voice note or short video.
+2. **Check a person:** send a link. On the call, the app asks the other person to turn their head and pass a hand across their face. A face swap has to guess what is behind the hand, and it often breaks.
+3. **Check a caller:** on Android, a pop-up appears when an unknown number calls. Three questions show whether it looks like a scam. A judge asked for this.
+
+One agent and one evidence engine serve all three. The agent picks one test, reads the result, then decides whether to run another or stop.
+
+### Who it is for
+Families, recruiters, fact-checkers and cybercrime teams who must decide whether to trust something right now.
+
+### Why it matters
+- On fakes that circulated in 2024, open detectors lost 50% of their AUC on video, 48% on audio and 45% on images ([Deepfake-Eval-2024](https://arxiv.org/abs/2503.02857)).
+- A file checker cannot help during a live call.
+- "Digital arrest" scams cost India ₹4,057 crore from 2022 to May 2026 (government data reviewed by News18, via NewsBytes). Not all of them used deepfakes. Always say so.
+
+### What is unique
+The separate tests build on open research. Never claim that we invented challenges: [GOTCHA](https://arxiv.org/abs/2210.06186) published them, with an AUC of 88.6% for people and 80.1% for automatic scoring. Our contribution is the combination:
+
+- We ask the fake to do something.
+- We test our own detector: if a tiny change flips its answer, we do not trust it.
+- Each result decides the next test.
+- One engine for files, live calls and callers, with Telugu and Hindi support, on a phone.
+
+## 3. Rules that never change
+
+1. **Never invent a result.** Anything not connected to a real model is marked `sample` in the data and shows the word "Sample" on screen.
+2. **Never say something is real, and never say a caller is genuine.** No test can prove that.
+3. The only answers are:
+   - `likely_manipulated`: Likely manipulated
+   - `no_sign_found`: No sign of manipulation found
+   - `inconclusive`: Inconclusive, with a reason and a next step
+4. **The caller result is separate from the fake result.** A real human voice can still be a scammer. Never merge the two.
+5. Never ask for or store card numbers, OTPs, CVVs, PINs or credit limits.
+6. Never keep uploaded media. Process it in memory or a temp folder, then delete it. Do not log phone numbers.
+7. Media goes to the server only after the user agrees. Without consent, refuse the request.
+8. An AI writing model may only reword finished facts. It never decides an answer. If it fails, a fixed template writes the same report.
+9. Face swaps and voice copies for testing use only our own team's faces and voices, with consent.
+10. Never use the word "Spam" on an incoming call. We cannot know that while it rings.
+
+## 4. Features and order
+
+Finish each row before starting the next.
+
+| Order | Feature | Works when |
+|---|---|---|
+| 1 | **Photo check:** quality check, photo test, stability test, all in the browser with no upload | A phone in airplane mode gives a full report |
+| 2 | **Live check:** link, head turn, hand across the face, likelihood after each step | A real person and a swapped face give clearly different scores |
+| 3 | **Caller check:** three questions, rules, Android pop-up | The pop-up appears on a real call from an unknown number |
+| 4 | **Voice check:** AI voices in Telugu, Hindi, Tamil and English | Our own voices and AI copies of them are told apart |
+| 5 | **Report:** answer, likelihood, step log, next step, SHA-256, PDF | Someone new understands it without help |
+| 6 | **Video check:** sampled frames and sound, scored separately | A real face with a fake voice is caught |
+| 7 | **Extras:** face-swap test, origin check (C2PA), Telugu and Hindi text, spoken digits challenge | Only if 1 to 6 work |
+| Later | Lip-sync check, known-voice match, kit for video KYC | After the hackathon |
+
+If time runs short, drop video first. WhatsApp forwards are one use among many, not the main story. We cover them by training on compressed copies.
+
+## 5. How it works
+
+```
+ file, live call, or caller
+            |
+      Agent (on the phone)  <---------------+
+            | picks one test                | result
+            v                               |
+   On the phone                    On our server (only with consent)
+   quality, photo, stability,      face swap (GenD)
+   origin, live challenges         voice (XLS-R)
+            |
+            v  enough evidence, or no useful test left
+      Evidence engine: one calibrated likelihood, then fixed rules
+            |
+            v
+      Answer + report
+```
+
+### The agent
+A small decision policy in TypeScript, not a chatbot and not LangGraph.
+
+- Usefulness of a test = `p * (1 - p) * strength / (seconds + 0.5)`, where `p` is the current likelihood.
+- Run the most useful test that applies and is allowed. Record a step with a plain reason. Repeat.
+- Stop when a rule gives an answer, no useful test is left, or 30 seconds have passed.
+
+### The evidence engine
+- Start at 50%. Add the log-odds of each useful test times its weight.
+- The stability test only confirms or cancels the photo sign. It is not separate evidence.
+- `likely_manipulated`: likelihood 0.90 or more **and** a second test agrees. For a photo, passing the stability test counts as the second.
+- `no_sign_found`: every test that applies was run, and likelihood is 0.10 or less. Not allowed when a face is present and the server was refused.
+- Everything else is `inconclusive`.
+- Keep all limits in one file, `engine/src/thresholds.ts`.
+
+### Caller rules
+- Asked for an OTP, CVV, PIN, card number, or to install an app: `likely_scam`.
+- Their details do not match the user's own bank app: `likely_scam`.
+- Says they are a bank, but the number does not start with 1600: a warning. Commercial banks had to move service calls to 1600 numbers by 1 January 2026 ([TRAI](https://trai.gov.in/sites/default/files/2025-11/PR_No.135of2025.pdf)).
+- Everything else: `cannot_confirm`. Correct details prove nothing, because some scammers already know them.
+- The next step is always to hang up and call the number printed on the card.
+
+### What phones allow
+- **Android 10 or newer:** our app can be told about calls from numbers outside the contacts, and can show a small window over the call screen.
+- **iPhone:** no pop-up for other apps' calls. The user opens the caller check themselves.
+- **Both:** we cannot listen to normal phone calls or WhatsApp calls. The live check works only through our own link.
+
+## 6. Tech stack
+
+| Part | Choice |
+|---|---|
+| Web app | Next.js, TypeScript, Tailwind, installable as a PWA, on Vercel |
+| Models in the browser | `onnxruntime-web`: WebGPU first, WASM as fallback, in a Web Worker |
+| Face tracking | `@mediapipe/tasks-vision` Face Landmarker |
+| Live call | WebRTC between two browsers, with a small WebSocket room for setup |
+| Agent, engine, rules | Plain TypeScript, tested with Vitest |
+| Server | Python, FastAPI, PyTorch on CPU, `transformers==4.56.2`, `huggingface-hub<1.0` |
+| Audio and video files | FFmpeg |
+| Tuning | scikit-learn on saved model features |
+| Android pop-up | Kotlin, `CallScreeningService`, overlay window, `minSdk 29` |
+| Report wording | Gemini with a fixed template as fallback. Optional |
+| Demo face swap | Deep-Live-Cam. A demo prop only, never part of the product |
+
+The camera needs HTTPS, and an HTTPS page cannot call a plain `http://` server. For the laptop server use `cloudflared tunnel --url http://localhost:8000`.
+
+## 7. Folders
+
+```
+DeepfakeDetection/
+  CLAUDE.md     this file
+  BUILD.md      engineering steps, shared types, checks
+  models/       exists: photo_model_int8.onnx, photo_results.json
+  training/     exists: tuning scripts
+  contract/     planned: shared types and sample results
+  engine/       planned: agent, evidence engine, rules, report
+  web/          planned: Next.js app
+  server/       planned: FastAPI, voice, face, video, rooms
+  android/      planned: call pop-up
+  data/         planned: real/ and fake/<generator>/, never in git
+```
+
+Never commit `models/`, `data/`, `*.npz`, `.env*`, `.venv/`, `node_modules/` or any recording of a person.
+
+## 8. Models
+
+### Photo model (ready)
+- [Community Forensics ViT-Small](https://huggingface.co/buildborderless/CommunityForensics-DeepfakeDet-ViT), MIT licence. We retrained the last layer and calibrated it.
+- Input `[1, 3, 384, 384]`, float32. Output one number `z`. Chance of AI-made = `1 / (1 + exp(-z))`.
+- **Prepare every photo in exactly this order:**
+  1. Apply EXIF rotation, convert to RGB.
+  2. Shortest side to 256, save and reload as JPEG at quality 0.92.
+  3. Shortest side to 440, crop the centre 384 x 384.
+  4. Divide by 255, subtract `[0.48145466, 0.4578275, 0.40821073]`, divide by `[0.26862954, 0.26130258, 0.27577711]`, channels first.
+- Skipping step 2 raised false alarms from 5% to 9%.
+- It finds fully AI-made images. It is not a face-swap detector.
+
+### Stability test
+Take the photo after step 2, crop 4% off each side, resize to 90%, save as JPEG at 0.85, then do steps 3 and 4 and score again. If the first score was above 0.8 and the second is below 0.6, ignore the sign.
+
+### Voice model (run once)
+- [Indic voice detector F-01](https://huggingface.co/TarikaHedaoo/indic-deepfake-voice-detection), 1.26 GB, **research use only**. Code: `github.com/thehimanshhu/Group-3-DS-and-AI-Lab-Project`.
+- Its cut-off is **0.00106**, not 0.5. The raw number is not a percentage, so calibrate it on our own recordings.
+- Clips must be 2 to 60 seconds. On a 2-core server: about 2 seconds for a 4-second clip, 8 to 13 seconds for a 10 to 12-second one.
+
+### Face-swap model (not trustworthy yet)
+- [GenD, CLIP version](https://huggingface.co/yermandy/GenD_CLIP_L_14), 1.2 GB, MIT licence. Code: `github.com/yermandy/GenD`.
+- Needs aligned 256 x 256 face crops with a 1.3 margin. Index 1 of the softmax is "fake".
+- It caught all 20 sample fakes but also flagged 8 of 12 real faces. Tune it on our own cameras and faces first. Until then it may give a weak sign at most.
+
+## 9. What we measured (22 December 2026)
+
+Photo model, 600 public photos (Defactify), half real and half AI-made. Average of 40 rounds, 180 unseen photos in each:
+
+| Photos | Open model, best cut-off | After our tuning |
+|---|---|---|
+| Original | 73% | **90%** |
+| Light compression | 67% | **88%** |
+| Heavy compression | 53% | **76%** |
+
+- When it may skip the 1 in 4 photos it is least sure about: 97% right on originals.
+- With one generator left out of training: 86% to 93% on originals.
+- The exact file in `models/` on one unseen set of 180: 89%, 88% and 79%.
+- Stability test: 93% of correct catches survive a small change, but only 61% of false alarms do.
+- Voice model: 3 of 50 real Telugu and Hindi clips flagged. 50 of 50 AI clips caught, but it was trained on that dataset (IndicSynth), so that part is an easy test.
+
+**Limits to say out loud:** everyday scenes, not faces. Compression was simulated. Expect lower numbers on real-world files. There are no live-check results yet, so never quote any.
+
+### Targets for the final
+95% on original photos, 90% on compressed photos, 90% on voice notes, 90% on live calls, under 3% of real media called fake, under 5 seconds per photo. These are targets, not results.
+
+## 10. Data still to collect
+
+| Test | Real | Fake |
+|---|---|---|
+| Photo, about 6,000 | Public photos plus about 300 from our own phones | Six AI generators |
+| Face swap | Our own faces | DeepFakeFace plus swaps of our own team |
+| Voice | FLEURS in Telugu, Hindi and English, plus our own recordings | IndicSynth plus AI copies of our own voices |
+| Live | Our team doing each move | Our team wearing a swapped face. 72 short sessions in all |
+
+- Keep every copy of the same picture in the same part: training, calibration or test.
+- Leave one generator out of training and test on it.
+- For the live check, test on a person who was not used for tuning.
+- Judge the voice model on our own recordings.
+
+## 11. Commands that work today
+
+```bash
+cd training
+pip install -r requirements.txt
+
+# what the model says about a photo, and again after a small change
+python check_photo.py ../models/photo_model_int8.onnx photo.jpg
+
+# tune again: needs data/real/ and data/fake/<generator>/
+python embed_photos.py ../data --out features.npz        # slow, can be stopped and restarted
+python tune_photo_model.py features.npz --out ../models  # seconds, prints every result
+```
+
+Tuning overwrites the files in `models/`. Copy the old ones first.
+
+Add the commands for the web app, server and Android app here as soon as they exist.
+
+## 12. Design status
+
+**Nothing is approved. Do not design or style anything until Charan says so.** Use plain pages for testing.
+
+- Rejected: three phone app directions (poster, camera, everyday).
+- Website first, app screens later.
+- References he chose: near-black background, glowing orange light, glass-like cards, thin tracking boxes around a face, wide modern sans-serif type.
+- Palette in those references: `#FE680C`, `#FFC940`, `#0BEBE9`, `#070707`, `#FFFFFF`. Typeface: Agrandir. Check its licence before using it.
+- He dislikes anything that looks basic, templated or AI-generated.
+
+## 13. Machines
+
+| Machine | Use it for |
+|---|---|
+| Pop!_OS laptop: Intel HD 620, 4 threads, about 16 GB memory | Coding, tuning the last layer. No full model training |
+| M2 MacBook Air | Demo face swap (not tested yet) |
+| Android phone, version 10 or newer | Caller pop-up and the main demo |
+| iPhone 17 Pro Max | Browser test |
+| Google Colab, free GPU | Preparing thousands of photos |
+
+This folder looks like it is on a Windows-formatted (NTFS) drive. If `npm install`, `gradlew` or git worktrees fail with permission or symlink errors, move the code to `~/DeepfakeDetection` and keep only models and data here.
+
+## 14. The 90-second demo
+
+1. **0 to 10 s:** put the phone in airplane mode.
+2. **10 to 30 s, photo:** scan a real photo we have already tested, then an AI-made one. Do not open with a judge's own photo.
+3. **30 to 50 s, voice:** go back online. A teammate's real voice note, then an AI copy of the same voice.
+4. **50 to 80 s, live:** a teammate joins the link wearing another teammate's face. Head turn, then hand across the face. The swap breaks on the big screen.
+5. **80 to 90 s:** the report opens. If there is time, show the caller pop-up.
+
+Keep a recorded live session as a backup, and say that it is recorded.
+
+### Riskiest parts, test these first
+1. Does the photo model run in the phone's browser?
+2. Does the face swap run live on the MacBook at 10 frames a second or better?
+3. Can the live check tell our real and swapped sessions apart?
+
+## 15. What judges ask
+
+- **"What have you built so far?"** Say exactly what works today, using the table in section 1.
+- **"Is a spam call related to deepfakes?"** Not to deepfake detection, but checking whether a caller is who they claim to be is authenticity verification. A real person can also be a fake caller.
+- **"A correct credit limit means it is my bank?"** No. Some scammers know the correct limit.
+- **"Is the agent ChatGPT?"** No. It is a small decision program. AI only words the report.
+- **"A scammer will not open your link."** Then the refusal is a warning. Live mode is for calls where you set the rules.
+- **"Next year's swaps will pass."** Some will. Challenges can be replaced, other tests still count, and Inconclusive is a valid answer.
+- **"Is the report legal proof?"** No. It is a first assessment. The hash shows whether the file changed.
+
+## 16. How to work here
+
+- Simple, short words in everything a user reads. No jargon on screen.
+- Build the smallest version that really works, test it on a real phone, then improve it.
+- Tests must cover every answer rule and every caller rule.
+- Commit after each working step. Do not start a new feature while the last one is broken.
+- After each task, say what you tested and what you did not.
+- Ask before you add a paid service, change an answer rule, or publish anything.
+- When a decision changes, update this file in the same commit.

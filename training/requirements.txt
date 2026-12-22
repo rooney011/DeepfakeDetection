@@ -1,0 +1,6 @@
+numpy
+pillow
+onnx
+onnxruntime
+scikit-learn
+huggingface_hub

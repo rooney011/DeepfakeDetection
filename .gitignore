@@ -1,0 +1,26 @@
+# Never commit (CLAUDE.md section 7)
+models/
+data/
+*.npz
+.env*
+.venv/
+node_modules/
+
+# Recordings of people
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.opus
+*.mp4
+*.mov
+*.webm
+
+# Python
+__pycache__/
+*.pyc
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
