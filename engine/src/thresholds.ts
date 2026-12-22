@@ -13,6 +13,12 @@ export const ANSWER = {
   noSignMax: 0.1,
 } as const;
 
+/**
+ * Rounding slack when comparing a likelihood with the answer limits. Rebuilding a likelihood from log-odds
+ * turns 0.9 into 0.8999999999999999, which would miss an inclusive limit. The limits themselves do not change.
+ */
+export const LIMIT_TOLERANCE = 1e-9;
+
 /** Every check starts at even odds. */
 export const START_LIKELIHOOD = 0.5;
 
@@ -31,7 +37,8 @@ export const SIGN = { strongAt: 0.9, weakAt: 0.6 } as const;
 export const PROBABILITY_FLOOR = 0.001;
 
 /** Caller rules (CLAUDE.md section 5). Banks in India must make service calls from numbers starting with this. */
-export const CALLER = { bankPrefix: "1600" } as const;
+/** bankDigits: a 1600 number has exactly this many digits once +91, 0091 or a leading 0 is removed (TRAI 1600 series). */
+export const CALLER = { bankPrefix: "1600", bankDigits: 10 } as const;
 
 /**
  * Tests are combined within a channel. Channels are scored separately and the highest one wins,
@@ -152,4 +159,6 @@ export const LIVE = {
   /** Glitch rate (lost or jumping frames per frame) that maps to 50%, and how steeply it rises. */
   glitchAtHalf: 0.15,
   glitchSlope: 20,
+  /** The hand move ends only after this many frames in a row show the face again with no hand on it. Starting guess. */
+  handClearFrames: 3,
 } as const;
