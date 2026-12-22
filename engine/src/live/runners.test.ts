@@ -153,7 +153,7 @@ describe("when a move is done", () => {
 
   it("hand: covered the face for a few frames, then the face was seen clear of it for a few frames in a row", () => {
     const clear = Array.from({ length: LIVE.handClearFrames }, () => frame());
-    const covered = Array.from({ length: LIVE.handCoverFrames }, () => frame({ handOverFace: true }));
+    const covered = Array.from({ length: LIVE.handCoverFrames }, () => frame({ handOverFace: true, faceChange: 0.4 }));
     expect(handDone(covered)).toBe(false);
     expect(handDone([...covered, ...clear.slice(1)])).toBe(false);
     expect(handDone([...covered, ...clear])).toBe(true);

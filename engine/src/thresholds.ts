@@ -180,6 +180,19 @@ export const LIVE = {
   backDegrees: 10,
   /** The hand must be over the face in at least this many frames in a row for the hand move to count. Starting guess. */
   handCoverFrames: 2,
+  /**
+   * The face must also be hidden in at least this many frames of that pass: lost by the face tracker, or its picture
+   * changed by hiddenChange or more. A hand found by mistake on a still face never hides it (team decision, 22 Dec:
+   * a noisy 320 x 240 call showed a false hand 2 to 9 frames in a row). Starting guess.
+   */
+  hiddenFrames: 2,
+  /**
+   * How much the picture inside the face box must change from the face just before the hand came, as 1 minus the
+   * correlation of two 12 x 12 grey thumbnails. Measured on 22 Dec on one still face: at most 0.07 on a clear video and
+   * 0.20 on a very compressed one; 0.23 to 0.38 with fingers over the eyes, a hand over the mouth or a palm across
+   * the face; 0.07 to 0.09 with fingers resting on one cheek, which must not count. Starting guess.
+   */
+  hiddenChange: 0.25,
   /** The resting yaw comes from the last this-many look frames whose yaws agree... Starting guess. */
   restFrames: 5,
   /** ...to within this many degrees of each other. Starting guess. */

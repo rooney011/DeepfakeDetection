@@ -7,13 +7,17 @@ import {
   analyzeHand,
   analyzeLook,
   analyzeTurn,
+  faceHidden,
   glitchProbability,
   glitches,
+  greyThumbnail,
   handCoversFace,
   handDone,
   handRate,
   lookDone,
+  pictureChange,
   restingYaw,
+  THUMB_SIDE,
   turnDone,
 } from "./analyze";
 
@@ -272,7 +276,9 @@ describe("a face lost under the hand", () => {
   it("is not done with no hand, or with the hand still on the face", () => {
     expect(handDone(frames(10))).toBe(false);
     expect(handDone(frames(10, (i) => ({ handOverFace: i >= 5 })))).toBe(false);
-    expect(handDone(frames(10, (i) => ({ handOverFace: i === 5 || i === 6 })))).toBe(true);
+    expect(handDone(frames(10, (i) => (i === 5 || i === 6 ? { handOverFace: true, faceChange: 0.4 } : {})))).toBe(true);
+    // The same hand over a face that stays in plain view is not a pass (team decision, 22 Dec).
+    expect(handDone(frames(10, (i) => ({ handOverFace: i === 5 || i === 6 })))).toBe(false);
   });
 
   it("does not end the move when the hand was seen only in single frames apart", () => {
@@ -280,6 +286,101 @@ describe("a face lost under the hand", () => {
     const f = move(false);
     expect(f.map((_, i) => handDone(f.slice(0, i + 1))).some(Boolean)).toBe(false);
     expect(analyzeHand(f).finding).toBe(liveWords.noHand);
+  });
+});
+
+describe("the face must be hidden during the hand pass (team decision, 22 Dec)", () => {
+  /** 10 still frames, then `middle`, then 3 clear frames. Each middle frame has a hand over the face. */
+  const pass = (middle: Partial<Frame>[]): Frame[] =>
+    frames(10 + middle.length + LIVE.handClearFrames, (i) => (i >= 10 && i < 10 + middle.length ? { handOverFace: true, ...middle[i - 10] } : {}));
+  const noPass = (f: Frame[]) => {
+    expect(f.map((_, i) => handDone(f.slice(0, i + 1))).some(Boolean)).toBe(false);
+    expect(handRate(f)).toBeNull();
+    expect(analyzeHand(f)).toMatchObject({ sign: "not_useful", probability: null, finding: liveWords.noHand });
+  };
+
+  it("does not count a hand found on a still face that stays in plain view", () => {
+    // A noisy 320 x 240 call showed a hand that was not there for 2 to 9 frames in a row.
+    noPass(pass(Array.from({ length: 9 }, () => ({ faceChange: 0.05 }))));
+    noPass(pass(Array.from({ length: 9 }, () => ({}))));
+  });
+
+  it("does not count fingers resting on the cheek", () => {
+    expect(LIVE.hiddenChange).toBe(0.25);
+    noPass(pass(Array.from({ length: 12 }, () => ({ faceChange: 0.09 }))));
+  });
+
+  it("needs the face hidden in more than one frame", () => {
+    expect(LIVE.hiddenFrames).toBe(2);
+    noPass(pass([{ faceChange: 0.4 }, { faceChange: 0.05 }, { faceChange: 0.05 }]));
+    const f = pass([{ faceChange: 0.4 }, { faceChange: 0.05 }, { faceChange: 0.4 }]);
+    expect(handDone(f)).toBe(true);
+    expect(analyzeHand(f)).toMatchObject({ sign: "none", finding: liveWords.steady });
+  });
+
+  it("counts a face the tracker keeps but whose picture is covered", () => {
+    const f = pass(Array.from({ length: 4 }, () => ({ faceChange: 0.3 })));
+    expect(handDone(f)).toBe(true);
+    expect(analyzeHand(f).sign).toBe("none");
+  });
+
+  it("counts a face lost under the hand, even when the hand tracker misses it then", () => {
+    const f = pass([{}, {}, { face: null, yaw: null, handOverFace: false }, { face: null, yaw: null, handOverFace: false }]);
+    expect(handDone(f)).toBe(true);
+  });
+
+  it("still counts a swapped face that glitches over the hand, so its fake sign is kept", () => {
+    const f = pass(Array.from({ length: 6 }, (_, k) => ({ face: box(k % 2 === 0 ? 400 : 110, 100) })));
+    expect(handDone(f)).toBe(true);
+    expect(analyzeHand(f).probability).toBeGreaterThan(0.9);
+  });
+
+  it("gives a swapped face drawn cleanly over the hand a warning, not a steady result", () => {
+    noPass(pass(Array.from({ length: 6 }, () => ({ faceChange: 0.02 }))));
+  });
+
+  it("treats frames saved before this rule, with no picture change, by lost faces and jumps only", () => {
+    expect(faceHidden({ t: 0, face: box(), yaw: 0, handOverFace: true })).toBe(false);
+    expect(faceHidden({ t: 0, face: box(), yaw: 0, handOverFace: true, faceChange: null })).toBe(false);
+    expect(faceHidden({ t: 0, face: null, yaw: null, handOverFace: true })).toBe(true);
+  });
+});
+
+describe("picture change", () => {
+  const side = THUMB_SIDE * 4;
+  /** RGBA pixels of a side x side crop, grey value per pixel from `grey(x, y)`. */
+  const crop = (grey: (x: number, y: number) => number): Uint8ClampedArray => {
+    const out = new Uint8ClampedArray(side * side * 4);
+    for (let y = 0; y < side; y++) {
+      for (let x = 0; x < side; x++) {
+        const v = grey(x, y);
+        out.set([v, v, v, 255], (y * side + x) * 4);
+      }
+    }
+    return out;
+  };
+  const face = (x: number, y: number) => 120 + 60 * Math.sin(x / 5) * Math.cos(y / 7);
+
+  it("averages blocks into a 12 x 12 grey thumbnail", () => {
+    const t = greyThumbnail(crop(() => 100), side);
+    expect(t).toHaveLength(THUMB_SIDE * THUMB_SIDE);
+    expect([...t].every((v) => Math.abs(v - 100) < 1e-9)).toBe(true);
+  });
+
+  it("is 0 for the same picture, and for the same picture in darker light", () => {
+    const a = greyThumbnail(crop(face), side);
+    expect(pictureChange(a, a)).toBeCloseTo(0, 9);
+    const darker = greyThumbnail(crop((x, y) => face(x, y) * 0.6), side);
+    expect(pictureChange(a, darker)).toBeLessThan(0.01); // pixels are whole numbers, so not exactly 0
+  });
+
+  it("is high for a different picture, and 1 for a flat one such as a palm filling the box", () => {
+    const a = greyThumbnail(crop(face), side);
+    const other = greyThumbnail(crop((x, y) => 120 + 60 * Math.sin(y / 3 + 1)), side);
+    expect(pictureChange(a, other)).toBeGreaterThan(LIVE.hiddenChange);
+    expect(pictureChange(a, greyThumbnail(crop(() => 180), side))).toBe(1);
+    const inverted = greyThumbnail(crop((x, y) => 240 - face(x, y)), side);
+    expect(pictureChange(a, inverted)).toBe(1);
   });
 });
 
@@ -310,10 +411,10 @@ describe("how long the hand must be over the face", () => {
     notUseful(pass([{ ...steady(), handOverFace: true }, steady(), { ...steady(), handOverFace: true }]));
   });
 
-  it("counts two hand frames in a row", () => {
+  it("counts two hand frames in a row that hide the face", () => {
     const f = pass([
-      { ...steady(), handOverFace: true },
-      { ...steady(), handOverFace: true },
+      { ...steady(), handOverFace: true, faceChange: 0.4 },
+      { ...steady(), handOverFace: true, faceChange: 0.4 },
     ]);
     expect(handDone(f)).toBe(true);
     expect(handRate(f)).toBe(0);

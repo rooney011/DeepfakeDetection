@@ -1,7 +1,11 @@
 // Browser only: MediaPipe face and hand tracking on the video we receive, never on the other person's device.
 
 import { FaceLandmarker, FilesetResolver, HandLandmarker } from "@mediapipe/tasks-vision";
-import { type Box, type Frame, handCoversFace } from "./analyze";
+import { LIVE } from "../thresholds";
+import { type Box, type Frame, THUMB_SIDE, greyThumbnail, handCoversFace, pictureChange } from "./analyze";
+
+/** The face box is drawn at this size, then averaged down to the thumbnail. */
+const CROP_SIDE = THUMB_SIDE * 4;
 
 export interface TrackerOptions {
   /**
@@ -36,6 +40,9 @@ export class LiveTracker {
   private lastFace: Box | null = null;
   /** Set once MediaPipe has failed. Its graph stays broken, so every later frame fails too. */
   private broken = false;
+  /** The face's thumbnail from the last frame where it was seen with no hand on it, during the hand move. */
+  private before: Float64Array | null = null;
+  private canvas: OffscreenCanvas | HTMLCanvasElement | null = null;
 
   private constructor(
     private readonly face: FaceLandmarker,
@@ -107,12 +114,50 @@ export class LiveTracker {
     // so a covered face reads as covered, not as the hand gone.
     const target = this.lastFace;
     const handOverFace = withHands && target !== null && handCoversFace(this.hand.detectForVideo(video, t).landmarks, target);
+    // Is the face hidden? Compare the picture where the face is (or was last seen) with the face before the hand.
+    // Only in the hand move: the other moves do not need it.
+    let faceChange: number | null = null;
+    if (withHands && target !== null) {
+      const now = this.thumbnail(video, target);
+      if (now && this.before) faceChange = pictureChange(this.before, now);
+      // Keep the face from before the hand. A frame the hand tracker missed but that looks changed does not replace it.
+      if (now && face && !handOverFace && (faceChange === null || faceChange < LIVE.hiddenChange)) this.before = now;
+    } else {
+      this.before = null;
+    }
     // The box is in this frame's pixels. The size goes with it, so a change of video size is not read as a jump.
-    return { t, face, yaw, handOverFace, videoWidth: w, videoHeight: h };
+    return { t, face, yaw, handOverFace, faceChange, videoWidth: w, videoHeight: h };
+  }
+
+  /** A small grey picture of the face box, or null if it cannot be read. */
+  private thumbnail(video: HTMLVideoElement, box: Box): Float64Array | null {
+    const w = video.videoWidth;
+    const h = video.videoHeight;
+    const sx = Math.max(0, box.x * w);
+    const sy = Math.max(0, box.y * h);
+    const sw = Math.min(w - sx, box.w * w);
+    const sh = Math.min(h - sy, box.h * h);
+    if (sw < 2 || sh < 2) return null;
+    this.canvas ??= typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(CROP_SIDE, CROP_SIDE) : document.createElement("canvas");
+    this.canvas.width = CROP_SIDE;
+    this.canvas.height = CROP_SIDE;
+    const ctx = this.canvas.getContext("2d", { willReadFrequently: true }) as
+      | OffscreenCanvasRenderingContext2D
+      | CanvasRenderingContext2D
+      | null;
+    if (!ctx) return null;
+    try {
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, CROP_SIDE, CROP_SIDE);
+      return greyThumbnail(ctx.getImageData(0, 0, CROP_SIDE, CROP_SIDE).data, CROP_SIDE);
+    } catch {
+      return null; // then only a lost face counts as hidden; the tracker itself is fine
+    }
   }
 
   close(): void {
     this.lastFace = null;
+    this.before = null;
     this.face.close();
     this.hand.close();
   }

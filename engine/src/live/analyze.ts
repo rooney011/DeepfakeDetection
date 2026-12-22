@@ -3,7 +3,7 @@
 
 import type { TestId, TestResult } from "@dfd/contract";
 import { signFor } from "../evidence";
-import { LIVE } from "../thresholds";
+import { LIMIT_TOLERANCE, LIVE } from "../thresholds";
 import { liveWords } from "../words";
 
 export interface Box {
@@ -19,6 +19,12 @@ export interface Frame {
   face: Box | null;
   yaw: number | null; // degrees, 0 = facing the camera
   handOverFace: boolean;
+  /**
+   * How different the picture inside the face box looks from the face just before the hand came: 1 minus the
+   * correlation of two small grey thumbnails, 0 = the same. Left out or null when there is nothing to compare,
+   * as in frames saved before 22 Dec.
+   */
+  faceChange?: number | null;
   /**
    * The video's size in pixels when this frame was read, if known. The face box is in these pixels. A call lowers or
    * raises its video size as the connection changes, so glitches() rescales the box between two sizes.
@@ -54,6 +60,14 @@ function inPixelsOf(previous: Frame & { face: Box }, current: Frame): Box {
   return { x: previous.face.x * sx, y: previous.face.y * sy, w: previous.face.w * sx, h: previous.face.h * sy };
 }
 
+/** The face box moved more than LIVE.jumpShare of its width, or changed size by more, since the earlier frame. */
+function jumped(earlier: Frame & { face: Box }, frame: Frame & { face: Box }): boolean {
+  const previous = inPixelsOf(earlier, frame);
+  const moved = Math.hypot(frame.face.x + frame.face.w / 2 - (previous.x + previous.w / 2), frame.face.y + frame.face.h / 2 - (previous.y + previous.h / 2));
+  const resized = Math.abs(frame.face.w - previous.w) / previous.w;
+  return moved / previous.w > LIVE.jumpShare || resized > LIVE.jumpShare;
+}
+
 /**
  * Frames where the face vanished, and frames where its box jumped or changed size suddenly.
  * Frames before the first face are not counted at all: the video may still be starting, or the person settling in.
@@ -69,16 +83,63 @@ export function glitches(frames: readonly Frame[]): Glitches {
       lost++;
       continue;
     }
-    if (previousFrame) {
-      const previous = inPixelsOf(previousFrame, frame);
-      const moved = Math.hypot(frame.face.x + frame.face.w / 2 - (previous.x + previous.w / 2), frame.face.y + frame.face.h / 2 - (previous.y + previous.h / 2));
-      const resized = Math.abs(frame.face.w - previous.w) / previous.w;
-      if (moved / previous.w > LIVE.jumpShare || resized > LIVE.jumpShare) jumps++;
-    }
+    if (previousFrame && jumped(previousFrame, frame as Frame & { face: Box })) jumps++;
     previousFrame = { ...frame, face: frame.face };
   }
   const rate = counted.length === 0 ? 0 : (lost + jumps) / counted.length;
   return { frames: counted.length, lost, jumps, rate };
+}
+
+/** Side of the grey thumbnail used to see whether the face is hidden. */
+export const THUMB_SIDE = 12;
+
+/**
+ * A THUMB_SIDE x THUMB_SIDE grey thumbnail from RGBA pixels of a square crop `side` pixels wide, `side` a multiple
+ * of THUMB_SIDE. Each cell is the average of its block, which smooths away the noise of a compressed call.
+ */
+export function greyThumbnail(rgba: ArrayLike<number>, side: number): Float64Array {
+  const block = side / THUMB_SIDE;
+  const out = new Float64Array(THUMB_SIDE * THUMB_SIDE);
+  for (let y = 0; y < side; y++) {
+    for (let x = 0; x < side; x++) {
+      const i = (y * side + x) * 4;
+      const grey = 0.299 * (rgba[i] ?? 0) + 0.587 * (rgba[i + 1] ?? 0) + 0.114 * (rgba[i + 2] ?? 0);
+      const cell = Math.floor(y / block) * THUMB_SIDE + Math.floor(x / block);
+      out[cell] = (out[cell] ?? 0) + grey;
+    }
+  }
+  for (let c = 0; c < out.length; c++) out[c] = (out[c] ?? 0) / (block * block);
+  return out;
+}
+
+/**
+ * How different two thumbnails look: 1 minus their correlation, from 0 (the same) to 1. Brighter or darker light
+ * does not count. A thumbnail with almost no detail, such as a palm filling the box, counts as fully changed.
+ */
+export function pictureChange(a: ArrayLike<number>, b: ArrayLike<number>): number {
+  const n = Math.min(a.length, b.length);
+  if (n === 0) return 0;
+  let ma = 0;
+  let mb = 0;
+  for (let i = 0; i < n; i++) {
+    ma += a[i] ?? 0;
+    mb += b[i] ?? 0;
+  }
+  ma /= n;
+  mb /= n;
+  let sab = 0;
+  let saa = 0;
+  let sbb = 0;
+  for (let i = 0; i < n; i++) {
+    const da = (a[i] ?? 0) - ma;
+    const db = (b[i] ?? 0) - mb;
+    sab += da * db;
+    saa += da * da;
+    sbb += db * db;
+  }
+  const flat = 3 * 3 * n; // a standard deviation under 3 grey levels
+  if (saa < flat || sbb < flat) return 1;
+  return Math.min(1, Math.max(0, 1 - sab / Math.sqrt(saa * sbb)));
 }
 
 /** Starting guess: the glitch rate mapped to a chance of a swapped face. */
@@ -165,22 +226,56 @@ export function analyzeTurn(frames: readonly Frame[], restYaw = 0): TestResult {
   return result("live_turn", p, moveFinding(p), span(frames));
 }
 
+/** The face is hidden in this frame: the tracker lost it, or its picture changed enough (LIVE.hiddenChange). */
+export const faceHidden = (frame: Frame): boolean =>
+  frame.face === null || (typeof frame.faceChange === "number" && frame.faceChange >= LIVE.hiddenChange - LIMIT_TOLERANCE);
+
 /**
- * True when the hand was over the face in at least LIVE.handCoverFrames frames in a row. One stray frame, such as a
- * hand found by mistake in a noisy video, or fingers brushing the cheek, is not a hand passing across the face.
+ * True when a hand passed across the face: it was over the face in at least LIVE.handCoverFrames frames in a row, and
+ * in at least LIVE.hiddenFrames frames of that pass the face was hidden (see faceHidden) or its box jumped. The pass
+ * runs from the frame before those hand frames until the face is seen again with no hand on it, so a face lost under
+ * a hand the tracker no longer finds still counts.
+ * A hand found by mistake on a still face (a noisy call can show one for several frames), one stray frame, or fingers
+ * resting on the cheek is not a hand passing across the face (team decision, 22 Dec). A swapped face drawn cleanly
+ * over the hand, with no glitch, does not count either: it gives "did not follow", a warning, not a steady result.
  */
 function handCovered(frames: readonly Frame[]): boolean {
-  let run = 0;
-  for (const frame of frames) {
-    run = frame.handOverFace ? run + 1 : 0;
-    if (run >= LIVE.handCoverFrames) return true;
+  let i = 0;
+  while (i < frames.length) {
+    if (!frames[i]?.handOverFace) {
+      i++;
+      continue;
+    }
+    let end = i;
+    while (frames[end]?.handOverFace) end++;
+    if (end - i >= LIVE.handCoverFrames) {
+      let hidden = 0;
+      let seen = lastFaceBefore(frames, i);
+      for (let k = i; k < frames.length; k++) {
+        const frame = frames[k] as Frame;
+        if (k >= end && (frame.face !== null || frame.handOverFace)) break; // seen again, or a new run starts
+        const glitch = frame.face !== null && seen !== null && jumped(seen, frame as Frame & { face: Box });
+        if ((faceHidden(frame) || glitch) && ++hidden >= LIVE.hiddenFrames) return true;
+        if (frame.face) seen = frame as Frame & { face: Box };
+      }
+    }
+    i = end;
   }
   return false;
 }
 
+/** The last frame with a face before index `i`, or null. */
+function lastFaceBefore(frames: readonly Frame[], i: number): (Frame & { face: Box }) | null {
+  for (let k = i - 1; k >= 0; k--) {
+    const frame = frames[k] as Frame;
+    if (frame.face) return frame as Frame & { face: Box };
+  }
+  return null;
+}
+
 /**
- * The hand move's glitch rate, or null when the move gives nothing to judge: the hand never covered the face for
- * LIVE.handCoverFrames frames in a row, or the face was never seen again after the hand left.
+ * The hand move's glitch rate, or null when the move gives nothing to judge: no hand passed across the face (see
+ * handCovered), or the face was never seen again after the hand left.
  * The window runs from one frame before the hand arrives to the first frame after it leaves where the face is seen
  * again, so the box where the face comes back is compared with the box from before the hand, however long the face
  * stayed lost. Jumps per frame in that window: a covered real face may vanish, which is expected, so only jumps
@@ -234,7 +329,7 @@ export const turnDone = (frames: readonly Frame[], restYaw = 0): boolean => {
 };
 
 /**
- * A hand covered the face for at least LIVE.handCoverFrames frames in a row, then the face was seen clear of the hand
+ * A hand passed across the face, hiding it (see handCovered), then the face was seen clear of the hand
  * in each of the last LIVE.handClearFrames frames. A face lost under the hand does not end the move, so its exit is
  * watched too.
  */
