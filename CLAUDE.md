@@ -330,6 +330,8 @@ Packages export their TypeScript source directly, so the web app needs `transpil
 # the same when the laptop's IP changes. Self-made certificate: each browser warns once. Tried once with an Android
 # phone on 23 Dec: the call connected. Not tried on an iPhone, where a self-made certificate may block the call.
 bash dev/phone.sh                          # add --build after code or model changes
+# With an Android phone on a USB cable (USB debugging on), the phone screens open on it when this starts, and the
+# call link opens on it when the laptop presses "Start the call". Tested with a stand-in for adb only, not a phone.
 npm run dev -w @dfd/web                    # http://localhost:3000, /api is passed to the model server on port 8000
 npm run dev -w @dfd/web -- --experimental-https -H 0.0.0.0   # https for phones on the same Wi-Fi
 npm run build -w @dfd/web

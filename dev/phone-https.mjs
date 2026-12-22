@@ -6,7 +6,10 @@
 // The address uses the laptop's network name (for example https://pop-os.local:3443), which stays the same when the
 // laptop's IP address changes. The certificate is made here with openssl and kept in ~/.cache/dfd-phone, never in git.
 // It is self-made, so each browser shows a warning once: choose Advanced, then Proceed.
-import { execFileSync } from "node:child_process";
+//
+// With an Android phone on a USB cable (USB debugging on, adb installed) links open on the phone by themselves:
+// the phone screens when this starts, and the call link as soon as the laptop presses "Start the call".
+import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -34,6 +37,26 @@ if (!fresh) {
   writeFileSync(made, JSON.stringify({ at: Date.now(), ...wanted }));
 }
 
+// --- Opening links on a phone over USB (adb). Without a phone attached, none of this does anything. ---
+const phoneAttached = () => {
+  try {
+    const out = execFileSync("adb", ["devices"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 4000 });
+    return out.split("\n").slice(1).some((line) => /\tdevice\s*$/.test(line));
+  } catch {
+    return false; // adb is not installed
+  }
+};
+/** Opens one of our own https links in the phone's browser. Anything else is refused. */
+function openOnPhone(url, what) {
+  if (!/^https:\/\/[A-Za-z0-9.-]+:\d+\/[A-Za-z0-9/_-]*(#join=[A-Za-z0-9_-]+)?$/.test(url) || !phoneAttached()) return;
+  execFile("adb", ["shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", `'${url}'`], { timeout: 8000 }, (error) => {
+    console.log(error ? `Could not open ${what} on the phone (is the screen unlocked?).` : `Opened ${what} on the phone.`);
+  });
+}
+const ROOM = /^\/api\/room\/([A-Za-z0-9_-]{8,64})(?:[?]|$)/;
+const sentRooms = new Set();
+const fromThisLaptop = (address = "") => ["127.0.0.1", "::1", ...ips].includes(address.replace(/^::ffff:/, ""));
+
 const server = https.createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
   const up = http.request({ ...SITE, method: req.method, path: req.url, headers: { ...req.headers, "x-forwarded-proto": "https" } }, (r) => {
     res.writeHead(r.statusCode ?? 502, r.headers);
@@ -46,6 +69,16 @@ const server = https.createServer({ key: readFileSync(key), cert: readFileSync(c
   req.pipe(up);
 });
 server.on("upgrade", (req, socket, head) => {
+  // The laptop opened a call room ("Start the call"): send the phone the link to join it. Once per room, and only
+  // when the laptop is the one checking, so a phone that starts its own call is not sent its own link.
+  const room = ROOM.exec(req.url ?? "");
+  const host = String(req.headers.host ?? "");
+  if (room && !sentRooms.has(room[1]) && fromThisLaptop(req.socket.remoteAddress) && [name, ...ips].some((h) => host === `${h}:${PORT}`)) {
+    sentRooms.add(room[1]);
+    openOnPhone(`https://${host}/m/person#join=${room[1]}`, "the call link");
+  } else if (room) {
+    sentRooms.add(room[1]);
+  }
   const up = net.connect(SITE.port, SITE.host, () => {
     up.write(`${req.method} ${req.url} HTTP/1.1\r\n${Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`).join("\r\n")}\r\n\r\n`);
     if (head.length) up.write(head);
@@ -63,4 +96,10 @@ server.listen(PORT, "0.0.0.0", () => {
   for (const ip of ips) console.log(`  https://${ip}:${PORT}/check-person     (if the name does not open on the phone)`);
   console.log(`\nBoth devices must be on the same Wi-Fi. Each browser shows a certificate warning once: Advanced, then Proceed.`);
   console.log(`If the phone cannot open the page at all: sudo ufw allow ${PORT}/tcp\n`);
+  if (phoneAttached()) {
+    console.log(`A phone is attached by USB: links open on it by themselves.`);
+    openOnPhone(`https://${name}:${PORT}/m`, "the phone screens");
+  } else {
+    console.log(`Tip: attach an Android phone by USB with USB debugging on, and the call link opens on it by itself.\n`);
+  }
 });
