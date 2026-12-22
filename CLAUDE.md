@@ -327,9 +327,10 @@ Packages export their TypeScript source directly, so the web app needs `transpil
 # the server in Settings on only one phone: the join link carries only the room code, so both phones must use the same server.
 # A build with its own NEXT_DIST_DIR rewrites web/tsconfig.json and web/next-env.d.ts: put them back before committing.
 # Phone test on the same Wi-Fi, one command (model server + website + an HTTPS front; nothing leaves the network).
-# It prints the address, which uses the laptop's network name (https://pop-os.local:3443/check-person) so it stays
-# the same when the laptop's IP changes. Self-made certificate: each browser warns once. Tried once with an Android
-# phone on 23 Dec: the call connected. Not tried on an iPhone, where a self-made certificate may block the call.
+# It prints the address to open, by the laptop's IP (https://192.168.x.x:3443/check-person). The laptop's network
+# name (pop-os.local) does NOT work on the phone: Chrome on Android gave a DNS error (23 Dec). With the phone on a
+# USB cable the script also offers https://localhost:3443, which never changes. Self-made certificate: each browser
+# warns once. Tried with an Android phone on 23 Dec: the call connected. Not tried on an iPhone.
 bash dev/phone.sh                          # add --build after code or model changes
 # With an Android phone on a USB cable (USB debugging on), the phone screens open on it when this starts, and the
 # call link opens on it when the laptop presses "Start the call". Tested with a stand-in for adb only, not a phone.

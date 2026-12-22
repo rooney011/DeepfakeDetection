@@ -73,9 +73,11 @@ server.on("upgrade", (req, socket, head) => {
   // when the laptop is the one checking, so a phone that starts its own call is not sent its own link.
   const room = ROOM.exec(req.url ?? "");
   const host = String(req.headers.host ?? "");
-  if (room && !sentRooms.has(room[1]) && fromThisLaptop(req.socket.remoteAddress) && [name, ...ips].some((h) => host === `${h}:${PORT}`)) {
+  if (room && !sentRooms.has(room[1]) && fromThisLaptop(req.socket.remoteAddress) && [name, "localhost", "127.0.0.1", ...ips].some((h) => host === `${h}:${PORT}`)) {
     sentRooms.add(room[1]);
-    openOnPhone(`https://${host}/m/person#join=${room[1]}`, "the call link");
+    // A link made with the laptop's network name would not open on the phone: send it by address instead.
+    const phoneHost = host.startsWith(name) && ips[0] ? `${ips[0]}:${PORT}` : host;
+    openOnPhone(`https://${phoneHost}/m/person#join=${room[1]}`, "the call link");
   } else if (room) {
     sentRooms.add(room[1]);
   }
@@ -92,13 +94,17 @@ server.on("upgrade", (req, socket, head) => {
 server.on("error", (error) => { console.error(`Could not open port ${PORT}: ${error.message}`); process.exit(1); });
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`\nOpen this on the laptop (the phone gets its link from the "Copy link" button):`);
-  console.log(`  https://${name}:${PORT}/check-person`);
-  for (const ip of ips) console.log(`  https://${ip}:${PORT}/check-person     (if the name does not open on the phone)`);
+  for (const ip of ips) console.log(`  https://${ip}:${PORT}/check-person`);
+  console.log(`(https://${name}:${PORT} also works on the laptop, but Chrome on Android cannot look that name up.)`);
   console.log(`\nBoth devices must be on the same Wi-Fi. Each browser shows a certificate warning once: Advanced, then Proceed.`);
   console.log(`If the phone cannot open the page at all: sudo ufw allow ${PORT}/tcp\n`);
   if (phoneAttached()) {
+    // Over the cable the phone can reach this laptop as "localhost", an address that never changes.
+    try { execFileSync("adb", ["reverse", `tcp:${PORT}`, `tcp:${PORT}`], { stdio: "ignore", timeout: 5000 }); } catch { /* links by IP still work */ }
     console.log(`A phone is attached by USB: links open on it by themselves.`);
-    openOnPhone(`https://${name}:${PORT}/m`, "the phone screens");
+    console.log(`With the cable in, you can also use an address that never changes, on the laptop:`);
+    console.log(`  https://localhost:${PORT}/check-person\n`);
+    openOnPhone(`https://${ips[0] ?? "localhost"}:${PORT}/m`, "the phone screens");
   } else {
     console.log(`Tip: attach an Android phone by USB with USB debugging on, and the call link opens on it by itself.\n`);
   }
