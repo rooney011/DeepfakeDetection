@@ -2,9 +2,9 @@
 
 import { WebsiteShell } from "@/components/WebsiteShell";
 import { FILE_ACCEPT } from "@/lib/fileCheck";
-import { SERVER_PILLS, checkingTitle, useFileCheck } from "@/lib/fileCheckState";
+import { SERVER_PILLS, checkingTitle, useFileCheck, type FileCheckState } from "@/lib/fileCheckState";
 import Link from "next/link";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const glassCard = {
   borderRadius: "16px",
@@ -22,9 +22,119 @@ const glassCard = {
 /** A finished check opens on the Reports page. */
 const reportPage = (id: string) => `/reports?id=${encodeURIComponent(id)}`;
 
+/** How long "Report generated" shows before the report opens. */
+const ANNOUNCE_MS = 1500;
+
+const ctaButton = {
+  padding: "12px 22px",
+  borderRadius: "999px",
+  fontWeight: 500,
+  fontSize: "13px",
+  background: "#ffffff",
+  color: "#070707",
+  border: 0,
+};
+
+/**
+ * The window over the page while a file is checked: progress and Stop, then "Report generated" before the report
+ * opens, or the plain error words and Close. Focus stays inside it while it is open.
+ */
+function CheckWindow({ check, fileName, onClose }: { check: FileCheckState; fileName: string; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const end = check.end;
+  const state = end?.kind === "generated" ? "generated" : end?.kind === "failed" ? "failed" : "running";
+
+  // The window's one button has the focus, and keeps it: focus that leaves the window comes back.
+  useEffect(() => {
+    button.current?.focus();
+  }, [state]);
+  useEffect(() => {
+    const keep = (event: FocusEvent) => {
+      if (box.current && event.target instanceof Node && !box.current.contains(event.target)) button.current?.focus();
+    };
+    document.addEventListener("focusin", keep);
+    return () => document.removeEventListener("focusin", keep);
+  }, []);
+
+  const title =
+    state === "generated" ? "Report generated" : state === "failed" ? "Could not check this file" : check.kind ? checkingTitle(check.kind) : "Checking your file";
+
+  return (
+    <div
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={(event) => event.preventDefault()} // a file dropped here must not open in the tab
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 60,
+        background: "rgba(7,7,7,.72)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "16px",
+      }}
+    >
+      <div
+        ref={box}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="check-window-title"
+        onKeyDown={(event) => {
+          if (event.key === "Tab") {
+            event.preventDefault(); // one button: Tab stays on it
+            button.current?.focus();
+          } else if (event.key === "Escape" && state === "failed") {
+            onClose();
+          }
+        }}
+        style={{ ...glassCard, width: "min(440px, 100%)", boxSizing: "border-box", padding: "24px", gap: "14px", background: "rgba(18,18,20,.82)" }}
+      >
+        <span id="check-window-title" style={{ fontSize: "20px", fontWeight: 500 }}>
+          {title}
+        </span>
+        {fileName ? (
+          <span style={{ fontSize: "13px", color: "#9a9aa3", overflowWrap: "anywhere" }}>{fileName}</span>
+        ) : null}
+        <div aria-live="polite" style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+          {end?.kind === "generated" ? (
+            <span style={{ fontSize: "18px", fontWeight: 500, color: end.answerColor, letterSpacing: "-0.01em" }}>{end.answer}</span>
+          ) : (
+            <span style={{ fontSize: "13px", color: "#c9c9cf" }}>{check.line ?? ""}</span>
+          )}
+        </div>
+        <button
+          ref={button}
+          type="button"
+          className="cta"
+          onClick={() => (state === "generated" ? check.openReport() : state === "failed" ? onClose() : check.stop())}
+          style={{ ...ctaButton, alignSelf: "flex-start" }}
+        >
+          {state === "generated" ? "Open the report" : state === "failed" ? "Close" : "Stop the check"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function CheckFilePage() {
-  const check = useFileCheck(reportPage);
+  const check = useFileCheck(reportPage, { announceMs: ANNOUNCE_MS });
   const picker = useRef<HTMLInputElement>(null);
+  const chooseButton = useRef<HTMLButtonElement>(null);
+  const [fileName, setFileName] = useState("");
+  const begin = (file: File | undefined) => {
+    if (!file || check.running) return;
+    setFileName(file.name);
+    check.start(file);
+  };
+  const windowOpen =
+    (check.running && !check.stopping) || check.end?.kind === "generated" || check.end?.kind === "failed";
+  // When the window closes (Stop or Close), the focus goes back to the page's own button.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !windowOpen) chooseButton.current?.focus();
+    wasOpen.current = windowOpen;
+  }, [windowOpen]);
   const voicePill = SERVER_PILLS[check.server.voice];
   const videoPill = SERVER_PILLS[check.server.video];
 
@@ -56,7 +166,7 @@ export default function CheckFilePage() {
             onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => {
               event.preventDefault();
-              check.start(event.dataTransfer.files[0]);
+              begin(event.dataTransfer.files[0]);
             }}
             style={{
               borderRadius: "20px",
@@ -88,23 +198,16 @@ export default function CheckFilePage() {
               accept={FILE_ACCEPT}
               hidden
               onChange={(event) => {
-                check.start(event.target.files?.[0]);
+                begin(event.target.files?.[0]);
                 event.target.value = ""; // the same file can be picked again
               }}
             />
             <button
+              ref={chooseButton}
               type="button"
               className="cta"
               onClick={() => (check.running ? check.stop() : picker.current?.click())}
-              style={{
-                padding: "12px 22px",
-                borderRadius: "999px",
-                fontWeight: 500,
-                fontSize: "13px",
-                background: "#ffffff",
-                color: "#070707",
-                border: 0,
-              }}
+              style={ctaButton}
             >
               {check.running ? "Stop the check" : "Choose a file"}
             </button>
@@ -188,6 +291,7 @@ export default function CheckFilePage() {
           <span style={{ fontSize: "13px", color: "#c9c9cf" }}>Everything else. It always comes with a reason and a next step.</span>
         </div>
       </div>
+      {windowOpen ? <CheckWindow check={check} fileName={fileName} onClose={check.dismiss} /> : null}
     </WebsiteShell>
   );
 }

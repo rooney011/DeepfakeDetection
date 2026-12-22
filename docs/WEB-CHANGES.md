@@ -115,3 +115,52 @@ A judge asked for it. A video or voice note goes, with consent, to our server, w
 - If the server marks the answer as a sample, a yellow "Sample" pill appears on the "What was said" card and on every claim card.
 - Lines under the drop area (the same grey line as the file check): "A video or voice note of up to 25 MB. Nothing is sent until you tick the box and press Check.", "Tick the box to agree, then press Check.", "Press Check to send it.", progress "Writing down what was said and reading the web. This can take a minute.", "Stopping the check.", "Stopped. Nothing is shown.", "Choose a video or voice note first.", "This file cannot be checked. Choose a video or voice note.", "Tick the box to agree first. Nothing was sent.", "We did not hear any speech in this file.", "We heard speech, but nothing in it can be checked against public sources." (these two appear in the "What was said" card), and the server's own error sentences, such as "The check of what was said is not set up on this server." and "The check did not finish. Please try again."
 - Words on these pages are English only.
+
+## Added on 23 December, about 4 am: changes Aneesh asked for
+
+Aneesh asked for these directly, so they were made without waiting for a design. Each one reuses your existing cards, buttons and styles. Change anything you like.
+
+### File check, report and settings
+
+- `/check-file`: starting a check opens a window over the page: a centred glass card on a dimmed backdrop `rgba(7,7,7,.72)`, card background `rgba(18,18,20,.82)` (the value from the phone's bottom bar), 24px padding. It shows a 20px heading "Checking your photo / voice note / video", the file name (13px #9a9aa3), the same progress line as before (13px #c9c9cf) and the white "Stop the check" button. Stop closes it at once; the drop area then shows "Stopped. No report was saved." as before.
+- `/check-file`: when the report is saved, the window's heading reads "Report generated" with the answer label under it (18px, the answer's colour, "(Sample)" added when it is one) and a white "Open the report" button. The report opens after 1.5 seconds or when the button is pressed.
+- `/check-file`: a refused file or an error shows the window with the heading "Could not check this file" (new words), the file name, the existing error line and a white "Close" button. Escape also closes it. Nothing navigates.
+- `/reports`: the "How the words are written" card is removed.
+- `/reports`: "Download PDF" now downloads `report-<first 8 of the fingerprint>.pdf`, made in the browser with nothing uploaded. With the sample report (before any check) the button is hidden and the line reads "Check a file first to get a PDF of its report." With Telugu or Hindi chosen, a new line "The PDF is in English." appears under it. On failure: "The PDF could not be made on this device."
+- `/m/report`: "Download PDF" works the same way. With the sample report the button is disabled (it has no disabled style, so it looks the same). New lines under "A first assessment…": "The PDF is in English." and "The PDF could not be made on this phone."
+- The PDF itself: white A4, black Helvetica text with grey labels and thin grey lines between rows, Courier for the fingerprint. The answer colours are not used, because yellow and cyan cannot be read on white.
+- `/settings`: "Send media to our server for face and voice tests" is now a working switch. Its line reads "Off until you turn it on. When on, the box on Check a file starts ticked, and you can untick it for any file." The same switch on `/m/more`. With storage blocked, a line "This browser blocks saving settings, so it stays off." appears under it.
+- `/check-file` and `/m/file`: the consent box starts ticked when that setting is on.
+- Switches that stay disabled, because nothing real is behind them or they are fixed rules: "Never keep uploaded media", "Never log phone numbers", "Never show the word Spam", "Add the file fingerprint" (all ticked), "Pop-up on unknown calls" (only the Android app can switch it) and "Let AI reword the report" (not built).
+- `/m/more`: the "Models" link goes to `/models` instead of `/help#models`.
+
+### Sidebar and top bar (every website page)
+
+- The user chip reads "Pavan" (or the name saved on the Profile page) instead of "Charan", and the avatar letter follows the name. The line under it stays "Build lead": change it if that is wrong.
+- The user chip is now a link to `/profile`. It has the nav hover background, and the active nav pill on `/profile`. The chip area is 8px taller, so the bottom nav items sit 8px higher.
+- The sidebar's "Models" link goes to `/models` instead of `/help#models`.
+- The bell opens a drawer under it: 340px wide, radius 16, dark glass `rgba(10,10,11,.88)` with blur 24 (the sidebar's background), the glass card border and shadow. Header line "Finished checks on this device", then up to 6 lines, each "<Kind> check: <answer in its colour>" with the time in grey 12px, then "See all checks". Empty: "No notifications yet. Finished checks appear here." Only checks saved on the device are shown, never made-up ones.
+- The search box opens a drawer under it in the same style. Header "Checks saved on this device, newest first". Each row: the short fingerprint in Geist Mono 13px, then "<answer in colour> · <Kind> check, <time>" in grey 12px. Typing narrows the list; arrow keys and Enter work. Messages: "No checks saved on this device yet. Check a file and its fingerprint appears here." and "No saved check has this fingerprint."
+
+### Dashboard (`/`)
+
+- The "Step log / What is built / Limits" tab strip is removed, with the "What works today" table and the "What this cannot tell you" list. The step log is always shown. Its card padding changed from 8px 22px 22px to 22px.
+- Photo model card: "Measured 23 Dec 2026", 95% / 96% / 86% with matching bar widths, and side notes "Open model alone: 75% / 76% / 57%". The model was replaced, so the old numbers (90 / 88 / 76) were no longer true.
+- Pills under the check's title: on a saved check the type pill opens that check's report and "Ran on this phone" jumps to the step log (both with a hover tooltip). "Nothing uploaded" (and the other upload states) and "Sample" are labels only and lost the hover lift, because they have nothing honest to open.
+- The "Check a person" card's pill reads "No results measured yet" instead of "Not built yet" (the live check is built; the same words as on `/check-person`).
+
+### New page `/models`
+
+- Header "Models" with "What each one can and cannot do, measured on our own data". A live server line with a "Check again" pill button.
+- Sections: "Photo model" (date, photo count, the table of right answers and real photos called AI-made, limits), "On our server" (voice and face-swap cards with live Ready / Loading / Server not reachable pills), "Other checks" (Live check with no number, Check what was said) and "Targets for the final" ("These are targets, not results").
+- Reuses the glass cards, the `.t` table, the status pills, the dashboard's big-number rows and the help page's header style. Every number comes from `web/src/lib/modelFacts.ts`, which the dashboard card also reads.
+
+### New page `/profile`
+
+- Header "Profile" with "Saved on this device only. There is no account and nothing is sent."
+- Card "You": a Name input in the Settings address style, a Save pill, a status line, and Team "Heart Pirates".
+- Card "Checks saved on this device": the total in large type, one row per answer in the answer colours with its count, and "Open Checks" / "Open Settings" pill links.
+
+### Help page
+
+- The voice line now reads "Its score was fitted on our own voices on 23 Dec 2026. Two new clips were still not told apart. Clips must be 2 to 60 seconds long."

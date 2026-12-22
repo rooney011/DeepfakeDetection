@@ -2,6 +2,7 @@
 
 import { WebsiteShell } from "@/components/WebsiteShell";
 import { ANSWER_COLORS, findingWithSample, formatLikelihood, likelihoodLine, shortHash, viewReport } from "@/lib/fileReportView";
+import { PHOTO_MODEL } from "@/lib/modelFacts";
 import { latestReport } from "@/lib/reports";
 import { language } from "@/lib/settings";
 import Link from "next/link";
@@ -29,12 +30,23 @@ interface DashStep {
   border: string;
 }
 
+interface DashChip {
+  label: string;
+  href?: string;
+  /** What the pill opens, for its tooltip and screen readers. */
+  action?: string;
+}
+
 interface DashContent {
   notice: string;
   title: string;
   /** Next to the title: the file name in the sample, the short fingerprint for a saved check. */
   subtitle: string;
-  chips: string[];
+  /**
+   * The pills under the title. A pill with href opens something true about this check; one without is a status
+   * label only, drawn without the hover lift so it does not look like a button.
+   */
+  chips: DashChip[];
   /** Over the answer card. */
   which: string;
   /** "Sample" in the chosen language when any step is a sample, otherwise null. */
@@ -59,7 +71,8 @@ const SAMPLE: DashContent = {
   notice: "Sample check shown. Model numbers are measured.",
   title: "Photo check",
   subtitle: "forwarded_photo.jpg",
-  chips: ["Sample", "Photo", "Ran on this phone", "Nothing uploaded"],
+  // The sample has no report to open, so its pills are labels only.
+  chips: [{ label: "Sample" }, { label: "Photo" }, { label: "Ran on this phone" }, { label: "Nothing uploaded" }],
   which: "Sample check",
   sample: "Sample",
   answer: "Likely manipulated",
@@ -101,11 +114,11 @@ function loadContent(): DashContent {
     title: v.title,
     subtitle: shortHash(v.sha256),
     chips: [
-      ...(v.sample ? [v.sampleWord] : []),
-      v.type,
-      ...(v.ranOnPhone ? ["Ran on this phone"] : []),
+      ...(v.sample ? [{ label: v.sampleWord }] : []),
+      { label: v.type, href: `/reports?id=${encodeURIComponent(v.id)}`, action: "Open this check's report" },
+      ...(v.ranOnPhone ? [{ label: "Ran on this phone", href: "#steps", action: "See the tests that ran, in the step log below" }] : []),
       // Only what we know: sent when a server test finished; a failed one may or may not have sent the file.
-      v.serverDone ? "Sent to our server with consent" : v.usedServer ? "Server test did not finish" : "Nothing uploaded",
+      { label: v.serverDone ? "Sent to our server with consent" : v.usedServer ? "Server test did not finish" : "Nothing uploaded" },
     ],
     which: mark("Latest check"),
     sample: v.sample ? v.sampleWord : null,
@@ -135,22 +148,21 @@ function loadContent(): DashContent {
 }
 
 export default function DashboardPage() {
-  const [tab, setTab] = useState<"log" | "parts" | "limits">("log");
   const [content, setContent] = useState<DashContent | null>(null);
   useEffect(() => setContent(loadContent()), []);
   const c = content ?? SAMPLE;
   const ready = content !== null;
   const high = (p: number) => (p >= 0.9 ? { color: ANSWER_COLORS.likely_manipulated } : {});
 
-  const tabStyle = (active: boolean) => ({
-    background: "transparent",
-    border: 0,
-    borderBottom: `2px solid ${active ? "#ffffff" : "transparent"}`,
-    color: active ? "#ffffff" : "#9a9aa3",
-    padding: "14px 14px 12px",
-    fontSize: "14px",
-    minHeight: "44px",
-  });
+  const chipStyle = {
+    padding: "8px 16px",
+    borderRadius: "999px",
+    border: "1px solid rgba(255,255,255,.14)",
+    background: "rgba(255,255,255,.05)",
+    backdropFilter: "blur(14px)",
+    WebkitBackdropFilter: "blur(14px)",
+    fontSize: "13px",
+  } as const;
 
   return (
     <WebsiteShell active="dashboard" topNotice={ready ? c.notice : undefined}>
@@ -174,23 +186,23 @@ export default function DashboardPage() {
           </span>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-          {(ready ? c.chips : []).map((label) => (
-            <span
-              key={label}
-              className="chip"
-              style={{
-                padding: "8px 16px",
-                borderRadius: "999px",
-                border: "1px solid rgba(255,255,255,.14)",
-                background: "rgba(255,255,255,.05)",
-                backdropFilter: "blur(14px)",
-                WebkitBackdropFilter: "blur(14px)",
-                fontSize: "13px",
-              }}
-            >
-              {label}
-            </span>
-          ))}
+          {(ready ? c.chips : []).map((chip) =>
+            chip.href ? (
+              chip.href.startsWith("#") ? (
+                <a key={chip.label} href={chip.href} className="chip" title={chip.action} aria-label={`${chip.label}. ${chip.action}`} style={{ ...chipStyle, color: "#f4f4f5" }}>
+                  {chip.label}
+                </a>
+              ) : (
+                <Link key={chip.label} href={chip.href} className="chip" title={chip.action} aria-label={`${chip.label}. ${chip.action}`} style={{ ...chipStyle, color: "#f4f4f5" }}>
+                  {chip.label}
+                </Link>
+              )
+            ) : (
+              <span key={chip.label} style={chipStyle}>
+                {chip.label}
+              </span>
+            ),
+          )}
         </div>
       </div>
 
@@ -243,39 +255,30 @@ export default function DashboardPage() {
         <section style={{ flex: "1.2 1 320px", minWidth: 0, display: "flex", flexDirection: "column", gap: "12px" }}>
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "12px" }}>
             <h2 style={{ margin: 0, fontSize: "19px", fontWeight: 500 }}>Photo model</h2>
-            <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Measured 22 Dec 2026</span>
+            <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Measured {PHOTO_MODEL.measured}</span>
           </div>
           <div className="g" style={{ ...glassCard, flex: 1, padding: "4px 18px", display: "flex", flexDirection: "column" }}>
-            <div style={{ padding: "16px 0", borderBottom: "1px solid rgba(255,255,255,.07)", display: "flex", flexDirection: "column", gap: "8px" }}>
-              <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Original photos</span>
-              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "12px" }}>
-                <span style={{ fontSize: "26px", fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>90%</span>
-                <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Open model before tuning: 73%</span>
+            {PHOTO_MODEL.rows.map((row, i) => (
+              <div
+                key={row.name}
+                style={{
+                  padding: "16px 0",
+                  borderBottom: i < PHOTO_MODEL.rows.length - 1 ? "1px solid rgba(255,255,255,.07)" : undefined,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "8px",
+                }}
+              >
+                <span style={{ fontSize: "12px", color: "#9a9aa3" }}>{row.name}</span>
+                <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "12px" }}>
+                  <span style={{ fontSize: "26px", fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>{row.tuned}%</span>
+                  <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Open model alone: {row.open}%</span>
+                </div>
+                <div aria-hidden="true" style={{ height: "4px", borderRadius: "2px", background: "rgba(255,255,255,.08)" }}>
+                  <div style={{ width: `${row.tuned}%`, height: "4px", borderRadius: "2px", background: i < PHOTO_MODEL.rows.length - 1 ? "#0BEBE9" : "#FFC940" }} />
+                </div>
               </div>
-              <div aria-hidden="true" style={{ height: "4px", borderRadius: "2px", background: "rgba(255,255,255,.08)" }}>
-                <div style={{ width: "90%", height: "4px", borderRadius: "2px", background: "#0BEBE9" }} />
-              </div>
-            </div>
-            <div style={{ padding: "16px 0", borderBottom: "1px solid rgba(255,255,255,.07)", display: "flex", flexDirection: "column", gap: "8px" }}>
-              <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Light compression</span>
-              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "12px" }}>
-                <span style={{ fontSize: "26px", fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>88%</span>
-                <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Before tuning: 67%</span>
-              </div>
-              <div aria-hidden="true" style={{ height: "4px", borderRadius: "2px", background: "rgba(255,255,255,.08)" }}>
-                <div style={{ width: "88%", height: "4px", borderRadius: "2px", background: "#0BEBE9" }} />
-              </div>
-            </div>
-            <div style={{ padding: "16px 0", display: "flex", flexDirection: "column", gap: "8px" }}>
-              <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Heavy compression</span>
-              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "12px" }}>
-                <span style={{ fontSize: "26px", fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>76%</span>
-                <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Before tuning: 53%</span>
-              </div>
-              <div aria-hidden="true" style={{ height: "4px", borderRadius: "2px", background: "rgba(255,255,255,.08)" }}>
-                <div style={{ width: "76%", height: "4px", borderRadius: "2px", background: "#FFC940" }} />
-              </div>
-            </div>
+            ))}
           </div>
         </section>
 
@@ -311,7 +314,7 @@ export default function DashboardPage() {
             }}
           >
             <span style={{ alignSelf: "flex-start", padding: "5px 12px", borderRadius: "999px", border: "1px solid rgba(255,255,255,.3)", fontSize: "12px", marginBottom: "auto" }}>
-              Not built yet
+              No results measured yet
             </span>
             <span style={{ fontSize: "18px", fontWeight: 500 }}>Check a person</span>
             <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
@@ -338,32 +341,23 @@ export default function DashboardPage() {
       </div>
 
       <section
+        id="steps"
+        aria-label="Step log"
         style={{
+          scrollMarginTop: "20px",
           borderRadius: "20px",
           background: "rgba(255,255,255,.045)",
           border: "1px solid rgba(255,255,255,.12)",
           backdropFilter: "blur(22px) saturate(140%)",
           WebkitBackdropFilter: "blur(22px) saturate(140%)",
           boxShadow: "inset 0 1px 0 rgba(255,255,255,.1), 0 12px 40px rgba(0,0,0,.35)",
-          padding: "8px 22px 22px",
+          padding: "22px",
           display: "flex",
           flexDirection: "column",
           gap: "20px",
         }}
       >
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", borderBottom: "1px solid rgba(255,255,255,.07)" }}>
-          <button type="button" className="tab" onClick={() => setTab("log")} aria-pressed={tab === "log"} style={tabStyle(tab === "log")}>
-            Step log
-          </button>
-          <button type="button" className="tab" onClick={() => setTab("parts")} aria-pressed={tab === "parts"} style={tabStyle(tab === "parts")}>
-            What is built
-          </button>
-          <button type="button" className="tab" onClick={() => setTab("limits")} aria-pressed={tab === "limits"} style={tabStyle(tab === "limits")}>
-            Limits
-          </button>
-        </div>
-
-        <div style={{ display: tab === "log" ? "flex" : "none", flexDirection: "column", gap: "20px" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "10px" }}>
             <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 500 }}>How the agent reached this answer</h3>
             {ready && c.sample ? <span style={{ fontSize: "13px", color: "#9a9aa3" }}>{c.sample}</span> : null}
@@ -414,74 +408,6 @@ export default function DashboardPage() {
               </tbody>
             </table>
           </div>
-        </div>
-
-        <div style={{ display: tab === "parts" ? "flex" : "none", flexDirection: "column", gap: "16px" }}>
-          <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 500 }}>What works today</h3>
-          <div style={{ overflowX: "auto", borderRadius: "14px", border: "1px solid rgba(255,255,255,.07)", background: "rgba(255,255,255,.03)" }}>
-            <table className="t" style={{ minWidth: "640px" }}>
-              <thead>
-                <tr>
-                  <th scope="col" style={{ width: "30%" }}>Part</th>
-                  <th scope="col" style={{ width: "22%" }}>Status</th>
-                  <th scope="col" style={{ width: "48%" }}>Note</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <th scope="row">Photo model</th>
-                  <td style={{ color: "#0BEBE9" }}>Ready</td>
-                  <td style={{ color: "#c9c9cf" }}>Tuned and calibrated</td>
-                </tr>
-                <tr>
-                  <th scope="row">Agent and evidence engine</th>
-                  <td style={{ color: "#0BEBE9" }}>Ready</td>
-                  <td style={{ color: "#c9c9cf" }}>Limits are starting guesses, not yet fitted on our recordings</td>
-                </tr>
-                <tr>
-                  <th scope="row">Photo test in the browser</th>
-                  <td style={{ color: "#FFC940" }}>Works on desktop</td>
-                  <td style={{ color: "#c9c9cf" }}>Not yet tried on a phone</td>
-                </tr>
-                <tr>
-                  <th scope="row">Model server</th>
-                  <td style={{ color: "#FFC940" }}>Running</td>
-                  <td style={{ color: "#c9c9cf" }}>Voice takes 6 to 8 s per clip on the laptop</td>
-                </tr>
-                <tr>
-                  <th scope="row">Voice model</th>
-                  <td style={{ color: "#FFC940" }}>Not connected</td>
-                  <td style={{ color: "#c9c9cf" }}>Run once on 100 clips</td>
-                </tr>
-                <tr>
-                  <th scope="row">Face-swap model</th>
-                  <td style={{ color: "#FFC940" }}>Not trustworthy yet</td>
-                  <td style={{ color: "#c9c9cf" }}>Flagged 8 of 12 real faces. Weak sign only until tuned</td>
-                </tr>
-                <tr>
-                  <th scope="row">Live check</th>
-                  <td style={{ color: "#9a9aa3" }}>Not started</td>
-                  <td><br /></td>
-                </tr>
-                <tr>
-                  <th scope="row">Android pop-up</th>
-                  <td style={{ color: "#9a9aa3" }}>Not started</td>
-                  <td><br /></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div style={{ display: tab === "limits" ? "flex" : "none", flexDirection: "column", gap: "16px" }}>
-          <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 500 }}>What this cannot tell you</h3>
-          <ul style={{ margin: 0, paddingLeft: "20px", display: "flex", flexDirection: "column", gap: "10px", color: "#c9c9cf", maxWidth: "68ch" }}>
-            <li>No test can prove a photo, voice or caller is real. The best answer is &quot;No sign of manipulation found&quot;.</li>
-            <li>The model numbers come from everyday scenes, not faces, and the compression was simulated. Expect lower numbers on real-world files.</li>
-            <li>The photo model finds fully AI-made images. It is not a face-swap detector.</li>
-            <li>A caller result is separate. A real human voice can still be a scammer.</li>
-            <li>The report is a first assessment, not legal proof.</li>
-          </ul>
         </div>
       </section>
     </WebsiteShell>

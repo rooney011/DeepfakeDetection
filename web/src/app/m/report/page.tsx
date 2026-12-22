@@ -2,7 +2,9 @@
 
 import { MobileShell } from "@/components/MobileShell";
 import { fileReportRows, reportFromAddress, type FileReportContent } from "@/lib/fileReportRows";
+import { downloadReportPdf } from "@/lib/reportPdf";
 import { language } from "@/lib/settings";
+import type { Report } from "@dfd/engine";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -38,11 +40,27 @@ const SAMPLE: FileReportContent = {
 
 export default function MobileReportPage() {
   const [content, setContent] = useState<FileReportContent | null>(null);
+  const [report, setReport] = useState<Report | null>(null);
+  const [english, setEnglish] = useState(true);
+  const [pdfNote, setPdfNote] = useState<string | null>(null);
   useEffect(() => {
-    const report = reportFromAddress();
-    setContent(report ? fileReportRows(report, language()) : SAMPLE);
+    const found = reportFromAddress();
+    const lang = language();
+    setReport(found ?? null);
+    setEnglish(lang === "en");
+    setContent(found ? fileReportRows(found, lang) : SAMPLE);
   }, []);
   const reportRows = content?.rows ?? [];
+  // Made on this phone from the open report, in English (the standard PDF fonts cannot draw Telugu or Hindi).
+  const downloadPdf = () => {
+    if (!report) return;
+    try {
+      downloadReportPdf(fileReportRows(report, "en"));
+      setPdfNote(null);
+    } catch {
+      setPdfNote("The PDF could not be made on this phone.");
+    }
+  };
 
   return (
     <MobileShell active="file">
@@ -111,11 +129,19 @@ export default function MobileReportPage() {
         <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
           A first assessment, not legal proof. The fingerprint shows whether the file changed.
         </span>
+        {report && !english ? <span style={{ fontSize: "13px", color: "#c9c9cf" }}>The PDF is in English.</span> : null}
+        {pdfNote ? (
+          <span role="status" style={{ fontSize: "13px", color: "#c9c9cf" }}>
+            {pdfNote}
+          </span>
+        ) : null}
 
         <div style={{ display: "flex", gap: "10px" }}>
           <button
             type="button"
             className="cta"
+            onClick={downloadPdf}
+            disabled={!report}
             style={{
               display: "flex",
               alignItems: "center",

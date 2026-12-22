@@ -5,9 +5,10 @@ import { translate, type Lang } from "@dfd/engine";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fileErrorWords, fileKind, fileServerStatus, runFileCheck, type FileKind, type FilePhase, type FileServerStatus, type ServerPill } from "./fileCheck";
+import { fileReportRows } from "./fileReportRows";
 import { TEST_NAMES, formatLikelihood } from "./fileReportView";
 import { saveReport } from "./reports";
-import { language, serverUrl } from "./settings";
+import { consentDefault, language, serverUrl } from "./settings";
 
 const THING: Record<FileKind, string> = { photo: "photo", voice: "voice note", video: "video" };
 
@@ -24,8 +25,24 @@ export const SERVER_PILLS: Readonly<Record<ServerPill, { text: string; color: st
   off: { text: "Not connected", color: "#FFC940" },
 };
 
+/** How the last try ended, for the website's check window. Null while nothing has ended since the last start. */
+export type FileCheckEnd =
+  /** The report is saved; the result page opens after a short pause, or at once with openReport(). */
+  | { kind: "generated"; id: string; answer: string; answerColor: string }
+  /** No report: `line` holds the plain words (a refused file, an error, or a report that could not be saved). */
+  | { kind: "failed" }
+  | { kind: "stopped" };
+
+export interface FileCheckOptions {
+  /**
+   * Wait this long after the report is saved before opening it, so the page can say "Report generated". Without it,
+   * the result page opens at once (the phone screen).
+   */
+  announceMs?: number;
+}
+
 export interface FileCheckState {
-  /** Exactly what the user ticked. Unticked when the page opens. */
+  /** Exactly what the user ticked. Starts as Settings says (unticked unless the user turned it on there). */
   consent: boolean;
   setConsent: (consent: boolean) => void;
   running: boolean;
@@ -39,12 +56,25 @@ export interface FileCheckState {
   start: (file: File | undefined) => void;
   /** Stops the running check. No other test starts, nothing more is sent, and no report is saved. */
   stop: () => void;
+  /** Stop was pressed and the check is winding down. */
+  stopping: boolean;
+  /** How the last try ended. */
+  end: FileCheckEnd | null;
+  /** Opens the finished report now, instead of after the pause. */
+  openReport: () => void;
+  /** Forgets how the last try ended (the window's Close). */
+  dismiss: () => void;
 }
 
 /** resultPage: where the finished report opens, for example (id) => `/m/result?id=${id}`. */
-export function useFileCheck(resultPage: (id: string) => string): FileCheckState {
+export function useFileCheck(resultPage: (id: string) => string, options: FileCheckOptions = {}): FileCheckState {
+  const { announceMs } = options;
   const router = useRouter();
   const [consent, setConsent] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [end, setEnd] = useState<FileCheckEnd | null>(null);
+  const openTimer = useRef<number | null>(null);
+  const opened = useRef(false);
   const [running, setRunning] = useState(false);
   const [kind, setKind] = useState<FileKind | null>(null);
   const [line, setLine] = useState<string | null>(null);
@@ -54,22 +84,37 @@ export function useFileCheck(resultPage: (id: string) => string): FileCheckState
 
   useEffect(() => {
     mounted.current = true;
+    setConsent(consentDefault()); // read after the first render: the server render has no storage
     let live = true;
     void fileServerStatus(serverUrl()).then((status) => live && setServer(status));
     return () => {
       live = false;
       mounted.current = false;
       current.current?.abort(); // the user left the page: stop the check, send nothing more
+      if (openTimer.current !== null) window.clearTimeout(openTimer.current);
     };
   }, []);
 
+  const open = useCallback(
+    (id: string) => {
+      if (openTimer.current !== null) window.clearTimeout(openTimer.current);
+      openTimer.current = null;
+      if (opened.current || !mounted.current) return;
+      opened.current = true;
+      router.push(resultPage(id));
+    },
+    [resultPage, router],
+  );
+
   const start = useCallback(
     (file: File | undefined) => {
-      if (!file || current.current) return;
+      if (!file || current.current || opened.current) return;
       const lang: Lang = language();
       const picked = fileKind(file);
+      setEnd(null);
       if (!picked) {
         setLine("This file cannot be checked. Choose a photo, voice note or short video.");
+        setEnd({ kind: "failed" });
         return;
       }
       const controller = new AbortController();
@@ -77,6 +122,7 @@ export function useFileCheck(resultPage: (id: string) => string): FileCheckState
       setRunning(true);
       setKind(picked);
       setLine(null);
+      setStopping(false);
       const say = (text: string) => {
         if (mounted.current && !controller.signal.aborted) setLine(text);
       };
@@ -103,37 +149,56 @@ export function useFileCheck(resultPage: (id: string) => string): FileCheckState
           if (!mounted.current) return; // left the page: nothing to show, nothing saved
           if (controller.signal.aborted) {
             setLine("Stopped. No report was saved.");
+            setEnd({ kind: "stopped" });
             return;
           }
           try {
             saveReport(report); // the report only: answer, likelihood, steps and fingerprint, never the file
           } catch {
             setLine("The report could not be saved on this device.");
+            setEnd({ kind: "failed" });
             return;
           }
-          router.push(resultPage(report.id));
+          if (announceMs === undefined) {
+            open(report.id);
+            return;
+          }
+          const answer = fileReportRows(report, lang).rows[0]; // "Answer", with "Sample" when it is one (rule 1)
+          setEnd({ kind: "generated", id: report.id, answer: answer?.value ?? "", answerColor: answer?.color ?? "#f4f4f5" });
+          openTimer.current = window.setTimeout(() => open(report.id), announceMs);
         })
         .catch((error: unknown) => {
-          if (mounted.current) setLine(controller.signal.aborted ? "Stopped. No report was saved." : fileErrorWords(error, lang));
+          if (!mounted.current) return;
+          const stopped = controller.signal.aborted;
+          setLine(stopped ? "Stopped. No report was saved." : fileErrorWords(error, lang));
+          setEnd({ kind: stopped ? "stopped" : "failed" });
         })
         .finally(() => {
           current.current = null;
           if (mounted.current) {
             setRunning(false);
             setKind(null);
+            setStopping(false);
           }
         });
     },
-    [consent, resultPage, router],
+    [announceMs, consent, open],
   );
 
   const stop = useCallback(() => {
     if (!current.current || current.current.signal.aborted) return;
     current.current.abort();
+    setStopping(true);
     setLine("Stopping the check.");
   }, []);
 
-  return { consent, setConsent, running, kind, line, server, start, stop };
+  const openReport = useCallback(() => {
+    if (end?.kind === "generated") open(end.id);
+  }, [end, open]);
+
+  const dismiss = useCallback(() => setEnd(null), []);
+
+  return { consent, setConsent, running, kind, line, server, start, stop, stopping, end, openReport, dismiss };
 }
 
 /** The title over the drop area while a check runs. */

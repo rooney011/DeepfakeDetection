@@ -2,6 +2,7 @@
 
 import { WebsiteShell } from "@/components/WebsiteShell";
 import { fileReportRows, reportFromAddress, type FileReportContent } from "@/lib/fileReportRows";
+import { downloadReportPdf } from "@/lib/reportPdf";
 import { language, setLanguage } from "@/lib/settings";
 import type { Lang, Report } from "@dfd/engine";
 import { useEffect, useState } from "react";
@@ -56,6 +57,18 @@ export default function ReportsPage() {
   const chooseLanguage = (next: Lang) => {
     setLanguage(next);
     setLang(next);
+  };
+  // The PDF is made on this device from the open report, in English: the standard PDF fonts cannot draw Telugu or
+  // Hindi. Only a real report gets one; the sample shown before the first check does not.
+  const [pdfNote, setPdfNote] = useState<string | null>(null);
+  const downloadPdf = () => {
+    if (!report) return;
+    try {
+      downloadReportPdf(fileReportRows(report, "en"));
+      setPdfNote(null);
+    } catch {
+      setPdfNote("The PDF could not be made on this device.");
+    }
   };
 
   return (
@@ -151,11 +164,16 @@ export default function ReportsPage() {
               Save or share
             </span>
             <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
-              The PDF holds the same facts as this page.
+              {report ? "The PDF holds the same facts as this page." : "Check a file first to get a PDF of its report."}
             </span>
+            {report && lang !== "en" ? (
+              <span style={{ fontSize: "13px", color: "#c9c9cf" }}>The PDF is in English.</span>
+            ) : null}
+            {report ? (
             <button
               type="button"
               className="cta"
+              onClick={downloadPdf}
               style={{
                 alignSelf: "flex-start",
                 padding: "12px 18px",
@@ -170,6 +188,12 @@ export default function ReportsPage() {
             >
               Download PDF
             </button>
+            ) : null}
+            {pdfNote ? (
+              <span role="status" style={{ fontSize: "13px", color: "#c9c9cf" }}>
+                {pdfNote}
+              </span>
+            ) : null}
           </div>
 
           <div className="g" style={glassCard}>
@@ -194,14 +218,6 @@ export default function ReportsPage() {
             ))}
           </div>
 
-          <div className="g" style={glassCard}>
-            <span style={{ fontSize: "16px", fontWeight: 500, color: "#f4f4f5", letterSpacing: "-0.01em" }}>
-              How the words are written
-            </span>
-            <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
-              AI may reword the finished facts. It never decides the answer. If it fails, a fixed template writes the same report.
-            </span>
-          </div>
         </div>
       </div>
     </WebsiteShell>

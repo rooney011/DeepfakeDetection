@@ -27,7 +27,7 @@ const MODELS = [
   {
     name: "Voice test",
     where: "Our server, only if you agree",
-    about: "Its score is not yet fitted on our own recordings. Clips must be 2 to 60 seconds long.",
+    about: "Its score was fitted on our own voices on 23 Dec 2026. Two new clips were still not told apart. Clips must be 2 to 60 seconds long.",
   },
   {
     name: "Live check",
@@ -164,7 +164,7 @@ export default function HelpPage() {
         </div>
       </div>
 
-      {/* The nav's "Models" and the phone's More screen link here: there is no separate models page. */}
+      {/* A short summary. The full numbers are on the Models page (/models). */}
       <div id="models" style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "10px" }}>
         <h2 style={{ margin: 0, fontSize: "19px", fontWeight: 500 }}>Models</h2>
         <span style={{ color: "#9a9aa3", fontSize: "14px" }}>What each one can and cannot do</span>

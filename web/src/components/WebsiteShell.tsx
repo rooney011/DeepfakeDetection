@@ -1,5 +1,10 @@
+"use client";
+
+import { DEFAULT_NAME, PROFILE_EVENT, profileName } from "@/lib/profile";
+import { matchFingerprint, savedCheckLines, type SavedCheckLine } from "@/lib/savedCheckLines";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 
 export type WebsiteNavKey =
   | "dashboard"
@@ -10,7 +15,8 @@ export type WebsiteNavKey =
   | "reports"
   | "models"
   | "help"
-  | "settings";
+  | "settings"
+  | "profile";
 
 const activeNavStyle = {
   color: "#ffffff",
@@ -141,8 +147,7 @@ export function WebsiteShell({
             </svg>
             Reports
           </Link>
-          {/* There is no /models page: what each model can and cannot do is on the help page. */}
-          <Link href="/help#models" aria-current={active === "models" ? "page" : undefined} style={active === "models" ? activeNavStyle : undefined}>
+          <Link href="/models" aria-current={active === "models" ? "page" : undefined} style={active === "models" ? activeNavStyle : undefined}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 18l5-6 4 3 7-9" />
             </svg>
@@ -165,28 +170,8 @@ export function WebsiteShell({
             </svg>
             Settings
           </Link>
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "16px 8px 0", marginTop: "12px", borderTop: "1px solid rgba(255,255,255,.07)" }}>
-            <div
-              aria-hidden="true"
-              style={{
-                width: "36px",
-                height: "36px",
-                borderRadius: "50%",
-                background: "#1c1c1f",
-                border: "1px solid rgba(255,255,255,.12)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: "13px",
-                fontWeight: 600,
-              }}
-            >
-              C
-            </div>
-            <div style={{ display: "flex", flexDirection: "column" }}>
-              <span style={{ fontWeight: 500 }}>Charan</span>
-              <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Build lead</span>
-            </div>
+          <div style={{ padding: "8px 0 0", marginTop: "12px", borderTop: "1px solid rgba(255,255,255,.07)" }}>
+            <UserChip active={active === "profile"} />
           </div>
         </div>
       </nav>
@@ -207,44 +192,7 @@ export function WebsiteShell({
         }}
       >
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "12px" }}>
-          <div
-            style={{
-              flex: "1 1 260px",
-              maxWidth: "380px",
-              display: "flex",
-              alignItems: "center",
-              gap: "10px",
-              padding: "0 14px",
-              height: "44px",
-              boxSizing: "border-box",
-              borderRadius: "12px",
-              background: "rgba(255,255,255,.05)",
-              border: "1px solid rgba(255,255,255,.12)",
-              backdropFilter: "blur(18px)",
-              WebkitBackdropFilter: "blur(18px)",
-              color: "#9a9aa3",
-            }}
-          >
-            <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="11" cy="11" r="6.5" />
-              <path d="M16 16l4 4" />
-            </svg>
-            <input
-              id="search"
-              type="search"
-              aria-label="Search by file fingerprint"
-              placeholder="Search by file fingerprint"
-              style={{
-                flex: 1,
-                minWidth: 0,
-                background: "transparent",
-                border: 0,
-                color: "#f4f4f5",
-                font: "inherit",
-                height: "40px",
-              }}
-            />
-          </div>
+          <FingerprintSearch />
           {topNotice ? (
             <span
               style={{
@@ -264,32 +212,356 @@ export function WebsiteShell({
           ) : (
             <span style={{ marginLeft: "auto" }} />
           )}
-          <button
-            className="ib"
-            type="button"
-            aria-label="Alerts"
-            style={{
-              width: "44px",
-              height: "44px",
-              borderRadius: "50%",
-              background: "rgba(255,255,255,.06)",
-              backdropFilter: "blur(18px)",
-              WebkitBackdropFilter: "blur(18px)",
-              border: "1px solid rgba(255,255,255,.12)",
-              color: "#f4f4f5",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0" />
-            </svg>
-          </button>
+          <AlertsButton />
         </div>
 
         {children}
       </main>
+    </div>
+  );
+}
+
+/** The drawers under the search box and the bell: the glass card look, on the sidebar's dark glass so text stays readable. */
+const drawerStyle = {
+  position: "absolute" as const,
+  top: "calc(100% + 8px)",
+  zIndex: 50,
+  boxSizing: "border-box" as const,
+  borderRadius: "16px",
+  background: "rgba(10,10,11,.88)",
+  border: "1px solid rgba(255,255,255,.12)",
+  backdropFilter: "blur(24px)",
+  WebkitBackdropFilter: "blur(24px)",
+  boxShadow: "inset 0 1px 0 rgba(255,255,255,.1), 0 12px 40px rgba(0,0,0,.35)",
+  padding: "8px",
+  display: "flex",
+  flexDirection: "column" as const,
+  gap: "2px",
+  maxHeight: "360px",
+  overflowY: "auto" as const,
+};
+
+const drawerNote = { fontSize: "12px", color: "#9a9aa3", padding: "8px 10px" } as const;
+const drawerRow = { display: "flex", flexDirection: "column" as const, gap: "2px", padding: "10px", borderRadius: "12px", color: "#f4f4f5" };
+const mono = "var(--font-geist-mono), 'Geist Mono', ui-monospace, monospace";
+
+/** Opens a saved report. On /reports itself a full load is used, because that page reads the id once when it opens. */
+function useOpenReport(): (href: string) => void {
+  const router = useRouter();
+  const pathname = usePathname();
+  return (href: string) => {
+    if (pathname === "/reports") window.location.assign(href);
+    else router.push(href);
+  };
+}
+
+/** Closes a drawer on a press outside `wrap` and on Escape. */
+function useDismiss(open: boolean, wrap: RefObject<HTMLDivElement | null>, close: () => void): void {
+  const latestClose = useRef(close);
+  latestClose.current = close;
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: PointerEvent) => {
+      if (wrap.current && !wrap.current.contains(event.target as Node)) latestClose.current();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") latestClose.current();
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open, wrap]);
+}
+
+/** The sidebar's user chip. Opens /profile. The name is kept on this device only (src/lib/profile.ts). */
+function UserChip({ active }: { active: boolean }) {
+  const [name, setName] = useState(DEFAULT_NAME);
+  useEffect(() => {
+    const read = () => setName(profileName());
+    read();
+    window.addEventListener(PROFILE_EVENT, read);
+    window.addEventListener("storage", read);
+    return () => {
+      window.removeEventListener(PROFILE_EVENT, read);
+      window.removeEventListener("storage", read);
+    };
+  }, []);
+  return (
+    <Link
+      href="/profile"
+      aria-current={active ? "page" : undefined}
+      aria-label={`Your profile: ${name}`}
+      style={{ ...(active ? activeNavStyle : {}), padding: "8px", color: "#f4f4f5" }}
+    >
+      <div
+        aria-hidden="true"
+        style={{
+          width: "36px",
+          height: "36px",
+          borderRadius: "50%",
+          background: "#1c1c1f",
+          border: "1px solid rgba(255,255,255,.12)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontSize: "13px",
+          fontWeight: 600,
+          flex: "none",
+        }}
+      >
+        {name.charAt(0).toUpperCase()}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+        <span style={{ fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
+        <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Build lead</span>
+      </div>
+    </Link>
+  );
+}
+
+/**
+ * The top bar's search. On focus it lists the fingerprints of the checks saved on this device, newest first, and
+ * narrows them as you type. Choosing one opens its report. Only real saved checks are listed, never examples.
+ */
+function FingerprintSearch() {
+  const openReport = useOpenReport();
+  const wrap = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [lines, setLines] = useState<SavedCheckLine[]>([]);
+  const [anySaved, setAnySaved] = useState(false);
+  const [active, setActive] = useState(-1);
+  useDismiss(open, wrap, () => setOpen(false));
+
+  const withPrint = lines.filter((line) => line.sha256);
+  const matches = withPrint.filter((line) => matchFingerprint(line.sha256 ?? "", query));
+  const show = () => {
+    const all = savedCheckLines();
+    setLines(all);
+    setAnySaved(all.length > 0);
+    setActive(-1);
+    setOpen(true);
+  };
+  const choose = (line: SavedCheckLine) => {
+    setOpen(false);
+    setQuery("");
+    openReport(line.href);
+  };
+  const optionId = (i: number) => `search-option-${i}`;
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape") {
+      if (open) {
+        event.preventDefault(); // close the drawer, keep what was typed
+        setOpen(false);
+      }
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!open) {
+        show();
+        return;
+      }
+      if (matches.length === 0) return;
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setActive((i) => (i < 0 ? (step > 0 ? 0 : matches.length - 1) : (i + step + matches.length) % matches.length));
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      const pick = matches[active >= 0 ? active : 0];
+      if (open && pick) choose(pick);
+    }
+  };
+
+  const empty = !anySaved
+    ? "No checks saved on this device yet. Check a file and its fingerprint appears here."
+    : withPrint.length === 0
+      ? "No saved check has a file fingerprint. A live check has no file."
+      : matches.length === 0
+        ? "No saved check has this fingerprint."
+        : null;
+
+  return (
+    <div ref={wrap} style={{ flex: "1 1 260px", maxWidth: "380px", position: "relative", zIndex: 45 }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: "10px",
+          padding: "0 14px",
+          height: "44px",
+          boxSizing: "border-box",
+          borderRadius: "12px",
+          background: "rgba(255,255,255,.05)",
+          border: "1px solid rgba(255,255,255,.12)",
+          backdropFilter: "blur(18px)",
+          WebkitBackdropFilter: "blur(18px)",
+          color: "#9a9aa3",
+        }}
+      >
+        <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.5" />
+          <path d="M16 16l4 4" />
+        </svg>
+        <input
+          id="search"
+          type="search"
+          role="combobox"
+          aria-label="Search by file fingerprint"
+          aria-expanded={open}
+          aria-controls="search-drawer"
+          aria-autocomplete="list"
+          aria-activedescendant={open && active >= 0 && matches[active] ? optionId(active) : undefined}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="Search by file fingerprint"
+          value={query}
+          onFocus={() => {
+            if (!open) show();
+          }}
+          onClick={() => {
+            if (!open) show();
+          }}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActive(-1);
+            if (!open) show();
+          }}
+          onKeyDown={onKeyDown}
+          onBlur={(event) => {
+            if (!wrap.current?.contains(event.relatedTarget as Node | null)) setOpen(false);
+          }}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            background: "transparent",
+            border: 0,
+            color: "#f4f4f5",
+            font: "inherit",
+            height: "40px",
+          }}
+        />
+      </div>
+      {open ? (
+        <div id="search-drawer" style={{ ...drawerStyle, left: 0, width: "max(100%, 340px)" }}>
+          <span style={drawerNote}>{empty ?? "Checks saved on this device, newest first"}</span>
+          {empty ? null : (
+            <ul role="listbox" aria-label="Saved checks by fingerprint" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "2px" }}>
+              {matches.map((line, i) => (
+                <li
+                  key={line.id}
+                  id={optionId(i)}
+                  role="option"
+                  aria-selected={i === active}
+                  onPointerDown={(event) => event.preventDefault()}
+                  onPointerEnter={() => setActive(i)}
+                  onClick={() => choose(line)}
+                  style={{ ...drawerRow, cursor: "pointer", background: i === active ? "rgba(255,255,255,.06)" : "transparent" }}
+                >
+                  <span style={{ fontFamily: mono, fontSize: "13px", fontWeight: 500 }}>
+                    {line.sha256 ? `${line.sha256.slice(0, 8)}…${line.sha256.slice(-8)}` : ""}
+                  </span>
+                  <span style={{ fontSize: "12px", color: "#9a9aa3" }}>
+                    <span style={{ color: line.answerColor }}>{line.answer}</span> · {line.title}, {line.when}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+const SHOWN_ALERTS = 6;
+
+/** The bell: a drawer with the latest checks saved on this device, each linking to its report. Real checks only. */
+function AlertsButton() {
+  const openReport = useOpenReport();
+  const wrap = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [lines, setLines] = useState<SavedCheckLine[]>([]);
+  useDismiss(open, wrap, () => {
+    setOpen(false);
+    if (wrap.current?.contains(document.activeElement)) button.current?.focus();
+  });
+  const toggle = () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    setLines(savedCheckLines());
+    setOpen(true);
+  };
+  const shown = lines.slice(0, SHOWN_ALERTS);
+
+  return (
+    <div ref={wrap} style={{ position: "relative", zIndex: 45, flex: "none" }}>
+      <button
+        ref={button}
+        className="ib"
+        type="button"
+        aria-label="Alerts"
+        aria-expanded={open}
+        aria-controls="alerts-drawer"
+        onClick={toggle}
+        style={{
+          width: "44px",
+          height: "44px",
+          borderRadius: "50%",
+          background: "rgba(255,255,255,.06)",
+          backdropFilter: "blur(18px)",
+          WebkitBackdropFilter: "blur(18px)",
+          border: "1px solid rgba(255,255,255,.12)",
+          color: "#f4f4f5",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <svg className="ico" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0" />
+        </svg>
+      </button>
+      {open ? (
+        <div id="alerts-drawer" role="region" aria-label="Notifications" style={{ ...drawerStyle, right: 0, width: "340px", maxWidth: "calc(100vw - 40px)" }}>
+          {shown.length === 0 ? (
+            <span style={drawerNote}>No notifications yet. Finished checks appear here.</span>
+          ) : (
+            <>
+              <span style={drawerNote}>Finished checks on this device</span>
+              {shown.map((line) => (
+                <a
+                  key={line.id}
+                  href={line.href}
+                  className="chip"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    setOpen(false);
+                    openReport(line.href);
+                  }}
+                  style={drawerRow}
+                >
+                  <span style={{ fontWeight: 500 }}>
+                    {line.title}: <span style={{ color: line.answerColor }}>{line.answer}</span>
+                  </span>
+                  <span style={{ fontSize: "12px", color: "#9a9aa3" }}>{line.when}</span>
+                </a>
+              ))}
+              <Link href="/checks" onClick={() => setOpen(false)} style={{ ...drawerNote, color: "#b4b4bb" }}>
+                {lines.length > SHOWN_ALERTS ? `See all ${lines.length} checks` : "See all checks"}
+              </Link>
+            </>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

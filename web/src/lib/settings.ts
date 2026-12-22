@@ -1,9 +1,11 @@
-// Settings kept on this device only: the model server address and the report language.
+// Settings kept on this device only: the model server address, the report language, and whether the consent box on
+// the Check a file screens starts ticked.
 // Never store media, phone numbers, card numbers, OTPs, CVVs, PINs or credit limits here (CLAUDE.md rules 5 and 6).
 import type { Lang, ServerHealth } from "@dfd/engine";
 
 const SERVER_KEY = "dfd.server";
 const LANG_KEY = "dfd.lang";
+const CONSENT_KEY = "dfd.consentDefault";
 
 /**
  * The model server address. Default: this site's own /api, which next.config.ts passes to the model server
@@ -94,5 +96,28 @@ export function setLanguage(lang: Lang): void {
     window.localStorage.setItem(LANG_KEY, lang);
   } catch {
     // storage blocked: not saved
+  }
+}
+
+/**
+ * Whether the "Also send this file to our server" box on the Check a file screens starts ticked. Off unless the user
+ * turned it on in Settings (CLAUDE.md rule 7: that is their agreement). The box still shows on every check, and
+ * unticking it there keeps that file on the device. Off when storage is blocked.
+ */
+export function consentDefault(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(CONSENT_KEY) === "on";
+  } catch {
+    return false; // storage blocked: off
+  }
+}
+
+export function setConsentDefault(on: boolean): void {
+  try {
+    if (on) window.localStorage.setItem(CONSENT_KEY, "on");
+    else window.localStorage.removeItem(CONSENT_KEY);
+  } catch {
+    // storage blocked: not saved, so it is off again after a reload
   }
 }

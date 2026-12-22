@@ -1,6 +1,6 @@
-# Never commit (CLAUDE.md section 7)
-models/
-data/
+# Never commit (CLAUDE.md section 7). The leading slash keeps this to the top folders, so web/src/app/models/ (a page) is not ignored.
+/models/
+/data/
 *.npz
 features.npz.parts/
 *.onnx

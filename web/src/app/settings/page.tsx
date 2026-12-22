@@ -3,12 +3,14 @@
 import { WebsiteShell } from "@/components/WebsiteShell";
 import { clearReports, listReports } from "@/lib/reports";
 import {
+  consentDefault,
   defaultServerUrl,
   language,
   savedServerUrl,
   serverHealthLine,
   serverUrl,
   serverUrlProblem,
+  setConsentDefault,
   setLanguage,
   setServerUrl,
 } from "@/lib/settings";
@@ -77,6 +79,8 @@ export default function SettingsPage() {
   const [addressNote, setAddressNote] = useState<string | null>(null);
   const [health, setHealth] = useState("Checking the model server…");
   const [kept, setKept] = useState<number | null>(null);
+  const [sendDefault, setSendDefault] = useState(false);
+  const [sendNote, setSendNote] = useState<string | null>(null);
 
   // Only the latest health check may write its line, and none after the page is left.
   const latestCheck = useRef(0);
@@ -90,6 +94,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     setLang(language());
+    setSendDefault(consentDefault());
     setAddress(savedServerUrl());
     setPlaceholder(defaultServerUrl());
     setKept(listReports().length);
@@ -98,6 +103,14 @@ export default function SettingsPage() {
       latestCheck.current++;
     };
   }, [checkServer]);
+
+  // Shows what was really saved: if this browser blocks storage, the box goes back to off and says why.
+  const chooseSend = (on: boolean) => {
+    setConsentDefault(on);
+    const saved = consentDefault();
+    setSendDefault(saved);
+    setSendNote(saved === on ? null : "This browser blocks saving settings, so it stays off.");
+  };
 
   const chooseLanguage = (next: Lang) => {
     setLanguage(next);
@@ -150,16 +163,24 @@ export default function SettingsPage() {
             <span style={{ fontSize: "16px", fontWeight: 500, color: "#f4f4f5", letterSpacing: "-0.01em" }}>
               Privacy
             </span>
-            {/* Consent is asked on each check screen, unticked every time (CLAUDE.md rule 7). Nothing here turns it on. */}
+            {/* Off unless the user turns it on here: that is their agreement (CLAUDE.md rule 7). It only sets how the
+                consent box on Check a file starts; the box still shows for each file. */}
             <div style={{ display: "flex", gap: "14px", alignItems: "flex-start", padding: "14px 0", borderBottom: "1px solid rgba(255,255,255,.07)" }}>
-              <input id="s-server" type="checkbox" checked={false} disabled readOnly style={checkboxStyle} />
+              <input
+                id="s-server"
+                type="checkbox"
+                checked={sendDefault}
+                onChange={(event) => chooseSend(event.target.checked)}
+                style={checkboxStyle}
+              />
               <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
                 <label htmlFor="s-server" style={{ fontWeight: 500 }}>
                   Send media to our server for face and voice tests
                 </label>
                 <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
-                  Off until you agree. We ask on the check screen, for each file.
+                  Off until you turn it on. When on, the box on Check a file starts ticked, and you can untick it for any file.
                 </span>
+                {sendNote ? <span style={{ fontSize: "13px", color: "#c9c9cf" }}>{sendNote}</span> : null}
               </div>
             </div>
             <div style={{ display: "flex", gap: "14px", alignItems: "flex-start", padding: "14px 0", borderBottom: "1px solid rgba(255,255,255,.07)" }}>
