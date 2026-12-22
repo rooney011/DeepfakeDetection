@@ -1,0 +1,55 @@
+{
+  "id": "sample-likely-manipulated-001",
+  "kind": "photo",
+  "createdAt": "2026-12-22T11:00:00.000Z",
+  "answer": "likely_manipulated",
+  "likelihood": 0.94,
+  "manipulation": "ai_made_image",
+  "steps": [
+    {
+      "test": "quality",
+      "why": "Check if the photo is sharp and large enough to test.",
+      "result": {
+        "id": "quality",
+        "source": "sample",
+        "status": "done",
+        "probability": null,
+        "sign": "none",
+        "finding": "Sample: The photo is clear enough to inspect.",
+        "ms": 18
+      },
+      "likelihoodAfter": 0.5
+    },
+    {
+      "test": "photo",
+      "why": "Scan the photo for patterns left by AI image generators.",
+      "result": {
+        "id": "photo",
+        "source": "sample",
+        "status": "done",
+        "probability": 0.94,
+        "sign": "strong_fake",
+        "finding": "Sample: Strong signs of an AI-made image were found.",
+        "ms": 340
+      },
+      "likelihoodAfter": 0.94
+    },
+    {
+      "test": "stability",
+      "why": "Re-test after a small crop and re-save to confirm the sign holds.",
+      "result": {
+        "id": "stability",
+        "source": "sample",
+        "status": "done",
+        "probability": 0.91,
+        "sign": "strong_fake",
+        "finding": "Sample: The AI-made sign stayed strong after a small change.",
+        "ms": 310
+      },
+      "likelihoodAfter": 0.94
+    }
+  ],
+  "reason": "Sample: The photo model found strong signs of an AI-made image, and the stability check confirmed it.",
+  "nextStep": "Do not trust this image on its own. Confirm it through an independent source before acting.",
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+}

@@ -5,6 +5,10 @@ data/
 .env*
 .venv/
 node_modules/
+.claude/worktrees/
+.next/
+dist/
+*.tsbuildinfo
 
 # Recordings of people
 *.wav
