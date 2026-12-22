@@ -38,6 +38,7 @@ NOT_SET_UP = "The check of what was said is not set up on this server."
 DID_NOT_FINISH = "The check did not finish. Please try again."
 NO_SOUND = "This file has no sound to check."
 UNREADABLE = "Could not read the sound in this file."
+UNCLEAR_WORDS = "We could not make out the words clearly enough to check them. Try a clip with clearer speech."
 
 # The grounding links point to Google's redirect pages, so their host says nothing about the site behind them.
 REDIRECT_HOSTS = {"vertexaisearch.cloud.google.com"}
@@ -57,7 +58,9 @@ REASONS = {
     "failed": "The web check for this claim did not finish.",
 }
 
-LISTEN_PROMPT = """You will hear a recording. Write down exactly what is said, in the language spoken.
+LISTEN_PROMPT = """You will hear a recording. Write down exactly what is said, in the language spoken
+(most likely Telugu, Hindi, Tamil or English, often mixed with English words). Do not translate and do not guess:
+write only words you can clearly hear.
 Then pick at most {n} claims from it that a web search could check against public facts: statements about
 public events, public people, organisations, places, numbers, dates, laws or science.
 These are NOT claims: opinions, greetings, feelings, promises, requests, questions, jokes, advice, and anything
@@ -202,6 +205,17 @@ def parse_listening(text: str) -> dict:
     return {"language": language, "transcript": transcript, "claims": claims[: t.CLAIM_MAX_CLAIMS]}
 
 
+def same_words(a: str, b: str) -> bool:
+    """Whether two transcripts of the same sound say the same thing. The model is asked twice, because on unclear
+    speech it writes different words each time: then neither version may be shown (CLAUDE.md rule 1)."""
+    import difflib
+
+    a, b = (re.sub(r"[\W_]+", "", x.lower()) for x in (a, b))
+    if not a or not b:
+        return a == b
+    return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() >= t.CLAIM_SAME_WORDS
+
+
 # --- Sound ------------------------------------------------------------------------------------------------------
 
 
@@ -257,10 +271,10 @@ def setting(name: str) -> str | None:
     return None
 
 
-def pick_model(models: list[dict]) -> str | None:
-    """The newest general Flash model that supports generateContent: no Lite, image, voice, live or embedding
-    variants. A stable name wins over a preview of the same version."""
-    best, best_key = None, None
+def rank_models(models: list[dict]) -> list[str]:
+    """The general Flash models that support generateContent, newest first: no Lite, image, voice, live or
+    embedding variants. A stable name comes before a preview of the same version."""
+    ranked = []
     for m in models:
         name = str(m.get("name", "")).removeprefix("models/")
         if "generateContent" not in (m.get("supportedGenerationMethods") or []):
@@ -271,10 +285,23 @@ def pick_model(models: list[dict]) -> str | None:
         suffix = found.group(2) or ""
         if re.search(r"lite|image|tts|live|audio|embed|native|thinking|exp|computer|robotics|8b|vision", suffix):
             continue
-        key = (tuple(int(x) for x in found.group(1).split(".")), "preview" not in suffix, -len(suffix))
-        if best_key is None or key > best_key:
-            best, best_key = name, key
-    return best
+        ranked.append(((tuple(int(x) for x in found.group(1).split(".")), "preview" not in suffix, -len(suffix)), name))
+    return [name for _, name in sorted(ranked, reverse=True)]
+
+
+def pick_model(models: list[dict]) -> str | None:
+    """The newest general Flash model, or None when the list has none."""
+    ranked = rank_models(models)
+    return ranked[0] if ranked else None
+
+
+def busy(error: BaseException) -> bool:
+    """A failure that another model may not have: the model is overloaded, over its limit, gone, or too slow."""
+    import httpx
+
+    if isinstance(error, httpx.HTTPStatusError):
+        return error.response.status_code in (404, 429, 500, 502, 503, 504)
+    return isinstance(error, httpx.TransportError)  # time-outs and dropped connections
 
 
 class GeminiReader:
@@ -287,24 +314,45 @@ class GeminiReader:
             base_url=API, timeout=t.GEMINI_TIMEOUT_SECONDS, transport=transport,  # transport: for tests only
             headers={"x-goog-api-key": key, "Content-Type": "application/json"},
         )
-        self._model = model
+        self._first = model          # GEMINI_MODEL, tried before the listed ones
+        self._models: list[str] = []  # the models to try, best first; the one that last worked is moved to the front
         self._model_lock = threading.Lock()
 
-    def model(self) -> str:
+    def models(self) -> list[str]:
+        """The models to try, in order. Asked from the API once; a failed list is asked again next time."""
         with self._model_lock:
-            if not self._model:
+            if not self._models:
                 try:
                     r = self._client.get("/models", params={"pageSize": 1000})
                     r.raise_for_status()
-                    self._model = pick_model(r.json().get("models") or []) or FALLBACK_MODEL
+                    listed = rank_models(r.json().get("models") or [])
                 except Exception:  # noqa: BLE001  (a sensible default; the real call then shows whether it works)
-                    return FALLBACK_MODEL
-            return self._model
+                    return [self._first or FALLBACK_MODEL]
+                self._models = list(dict.fromkeys(([self._first] if self._first else []) + (listed or [FALLBACK_MODEL])))
+            return list(self._models)
+
+    def model(self) -> str:
+        return self.models()[0]
 
     def _generate(self, body: dict) -> dict:
-        r = self._client.post(f"/models/{self.model()}:generateContent", json=body)
-        r.raise_for_status()
-        return r.json()
+        """One generateContent call. When a model is overloaded, over its limit or too slow, the next one is tried
+        (GEMINI_MODEL_TRIES in all), and the model that answered is used first from then on."""
+        error: BaseException | None = None
+        for name in self.models()[: t.GEMINI_MODEL_TRIES]:
+            try:
+                r = self._client.post(f"/models/{name}:generateContent", json=body)
+                r.raise_for_status()
+            except Exception as failed:  # noqa: BLE001
+                if not busy(failed):
+                    raise
+                error = failed
+                continue
+            with self._model_lock:
+                if self._models and self._models[0] != name and name in self._models:
+                    self._models.remove(name)
+                    self._models.insert(0, name)
+            return r.json()
+        raise error or RuntimeError("no Gemini model to try")
 
     def transcribe(self, wav: bytes) -> dict:
         """Call 1: audio inline, no search, JSON out. Returns parse_listening()'s dict; raises on any failure."""

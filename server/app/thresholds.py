@@ -83,7 +83,11 @@ def face_sign(probability: float) -> str:
 CLAIM_AUDIO_SECONDS = 60      # only the first 60 seconds of sound are written down and checked
 CLAIM_MIN_SECONDS = 2         # shorter sound is refused, as for the voice test
 CLAIM_MAX_CLAIMS = 3          # at most this many claims are checked per file
+# The sound is written down twice. Below this likeness (0 to 1, letters only) the two versions disagree, the speech
+# counts as unclear and nothing is shown. Measured on 23 Dec: two clear voice clips 1.00, two unclear videos 0.09 and 0.00.
+CLAIM_SAME_WORDS = 0.7
 CLAIM_MIN_SITES = 2           # "supported" or "contradicted" needs at least this many different websites
 CLAIM_MAX_SOURCES = 5         # links shown per claim, one per website
 CLAIM_REASON_CHARS = 300      # a longer reason from the model is cut
 GEMINI_TIMEOUT_SECONDS = 40   # time limit for each Gemini call
+GEMINI_MODEL_TRIES = 4        # when a model is overloaded or too slow, the next one is tried, this many in all

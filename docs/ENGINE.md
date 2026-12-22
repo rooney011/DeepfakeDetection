@@ -429,10 +429,11 @@ Errors (`detail`):
 - 403 "Media is sent to our server only after you agree. Nothing was checked."
 - 413 "The file is larger than 25 MB."
 - 400 "This file has no sound to check.", "Could not read the sound in this file." or "This clip is 1.2 s long. Please upload a clip of at least 2 seconds."
+- 400 "We could not make out the words clearly enough to check them. Try a clip with clearer speech." The sound is written down twice at the same time; when the two versions differ (`CLAIM_SAME_WORDS`), neither is shown.
 - 503 "The check of what was said is not set up on this server." (no `GEMINI_API_KEY` in the environment or in `server/.env`)
 - 502 "The check did not finish. Please try again." (Gemini failed or took more than 40 seconds while listening). A failed web search for one claim only makes that claim `cannot_confirm`.
 
-Server set-up: put `GEMINI_API_KEY=...` in `server/.env` (git ignores it) or in the environment. `GEMINI_MODEL` picks the model; without it the server asks Gemini once for its newest general Flash model.
+Server set-up: put `GEMINI_API_KEY=...` in `server/.env` (git ignores it) or in the environment. `GEMINI_MODEL` names the model to try first; the server also asks Gemini once for its general Flash models, newest first, and when one is overloaded, over its limit or too slow it tries the next (`GEMINI_MODEL_TRIES`, 4 in all). On a free key each model allows 20 requests a day (one check uses up to 5), and Google Search grounding is refused, so every claim ends as `cannot_confirm` until billing is on.
 
 ## 5. Live check
 

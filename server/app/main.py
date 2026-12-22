@@ -195,11 +195,14 @@ def create_app(models: dict | None = None) -> FastAPI:
         t0 = time.perf_counter()
         sound = await run_in_threadpool(claims.speech_sound, data)
         del data
-        try:
-            heard = await run_in_threadpool(reader.transcribe, sound)
+        try:  # written down twice, at the same time: unclear speech gives different words each time
+            heard, again = await asyncio.gather(run_in_threadpool(reader.transcribe, sound),
+                                                run_in_threadpool(reader.transcribe, sound))
         except Exception as error:  # noqa: BLE001  (any failure of call 1: time-out, HTTP error, unreadable reply)
             raise HTTPException(502, claims.DID_NOT_FINISH) from error
         del sound
+        if not claims.same_words(heard["transcript"], again["transcript"]):
+            raise HTTPException(400, claims.UNCLEAR_WORDS)
         note = None
         found = heard["claims"]
         if not heard["transcript"]:

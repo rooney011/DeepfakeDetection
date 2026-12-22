@@ -3,11 +3,13 @@
 The Gemini reader is replaced by a stand-in, so no test calls the network.
 """
 import io
+import json
 import subprocess
 import tempfile
 import wave
 from pathlib import Path
 
+import httpx
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -368,3 +370,106 @@ def test_a_large_upload_is_refused_before_it_is_read():
     big = (FORM_HEAD if i == 0 else b"0" * 1024 * 1024 for i in range(64))
     status, _, _, read = asyncio.run(call_asgi(app, "/check/claims", {**MULTIPART, "content-length": str(40 * 1024 * 1024)}, big))
     assert status == 413 and read == 0 and reader.sounds == []
+
+
+def _flash_list(*names):
+    return {"models": [{"name": f"models/{n}", "supportedGenerationMethods": ["generateContent"]} for n in names]}
+
+
+def _listening_reply():
+    text = json.dumps({"language": "en", "transcript": "Hello.", "claims": []})
+    return {"candidates": [{"content": {"parts": [{"text": text}]}}]}
+
+
+def test_a_busy_model_falls_back_to_the_next_one_and_remembers_it():
+    asked = []
+
+    def gemini(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json=_flash_list("gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.7-flash"))
+        name = str(request.url).split("/models/")[1].split(":")[0]
+        asked.append(name)
+        if name == "gemini-3.8-flash":
+            return httpx.Response(503, json={"error": {"status": "UNAVAILABLE"}})
+        if name == "gemini-3.7-flash":
+            raise httpx.ReadTimeout("too slow", request=request)
+        return httpx.Response(200, json=_listening_reply())
+
+    reader = claims.GeminiReader("k", transport=httpx.MockTransport(gemini))
+    assert reader.models() == ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash"]  # newest first
+    assert reader.transcribe(b"RIFF....")["transcript"] == "Hello."
+    assert asked == ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash"]
+    assert reader.transcribe(b"RIFF....")["transcript"] == "Hello."
+    assert asked[3:] == ["gemini-3.6-flash"]  # the one that answered is asked first from then on
+
+
+def test_every_model_busy_raises_after_the_allowed_tries(monkeypatch):
+    monkeypatch.setattr(t, "GEMINI_MODEL_TRIES", 2)
+    asked = []
+
+    def gemini(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json=_flash_list("gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash"))
+        asked.append(str(request.url))
+        return httpx.Response(503, json={})
+
+    reader = claims.GeminiReader("k", transport=httpx.MockTransport(gemini))
+    with pytest.raises(httpx.HTTPStatusError):
+        reader.transcribe(b"RIFF....")
+    assert len(asked) == 2
+
+
+def test_a_refused_request_is_not_sent_to_other_models():
+    asked = []
+
+    def gemini(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json=_flash_list("gemini-3.8-flash", "gemini-3.7-flash"))
+        asked.append(str(request.url))
+        return httpx.Response(400, json={"error": {"status": "INVALID_ARGUMENT"}})
+
+    reader = claims.GeminiReader("k", transport=httpx.MockTransport(gemini))
+    with pytest.raises(httpx.HTTPStatusError):
+        reader.transcribe(b"RIFF....")
+    assert len(asked) == 1
+
+
+def test_the_model_from_the_settings_is_tried_first():
+    def gemini(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=_flash_list("gemini-3.8-flash", "gemini-3.6-flash"))
+
+    reader = claims.GeminiReader("k", model="gemini-3.6-flash", transport=httpx.MockTransport(gemini))
+    assert reader.models() == ["gemini-3.6-flash", "gemini-3.8-flash"]
+
+
+class TwoVersions(FakeReader):
+    """Writes down different words on each listen, as the real model does on unclear speech."""
+
+    def __init__(self, first: str, second: str):
+        super().__init__()
+        self.versions = [first, second]
+
+    def transcribe(self, wav):
+        self.sounds.append(wav)
+        text = self.versions[(len(self.sounds) - 1) % 2]
+        return {"language": "te", "transcript": text, "claims": [{"text": "India has 28 states.", "said": text}]}
+
+
+def test_the_sound_is_written_down_twice():
+    reader = FakeReader(heard(transcript="hello there"))
+    assert post(reader).status_code == 200
+    assert len(reader.sounds) == 2
+
+
+def test_two_different_versions_of_the_words_show_nothing():
+    reader = TwoVersions("ఫోన్ ఆన్ అయిందో లేదో చూసుకోమ్మా", "Google Pay కి ఇచ్చెయ్ వాళ్ళకి")
+    r = post(reader)
+    assert r.status_code == 400 and r.json()["detail"] == claims.UNCLEAR_WORDS
+    assert reader.checked == []  # no claim from a guessed transcript reaches the web check
+
+
+def test_small_differences_between_the_two_versions_are_accepted():
+    assert claims.same_words("India has 28 states, he said.", "india has 28 states he said")
+    assert claims.same_words("", "")
+    assert not claims.same_words("", "hello")
+    assert not claims.same_words("the phone fell down", "fifteen thousand rupees were paid")
