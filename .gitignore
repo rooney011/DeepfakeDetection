@@ -13,6 +13,12 @@ web/public/ort/
 web/public/mediapipe/
 web/public/models/
 
+# Android / Gradle
+.gradle/
+android/build/
+android/app/build/
+android/local.properties
+
 # Recordings of people
 *.wav
 *.mp3
