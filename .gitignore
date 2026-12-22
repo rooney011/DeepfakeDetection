@@ -33,3 +33,9 @@ coverage/
 
 # Model server: cloned model code
 server/vendor/
+
+# Android build output
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
