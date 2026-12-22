@@ -26,4 +26,8 @@ from huggingface_hub import snapshot_download
 for repo in ("TarikaHedaoo/indic-deepfake-voice-detection", "yermandy/GenD_CLIP_L_14"):
     print(repo, "->", snapshot_download(repo))
 '
+echo "== Face landmarks model (MediaPipe, Apache 2.0)"
+[ -f "$HERE/vendor/face_landmarker.task" ] || curl -fsSL -o "$HERE/vendor/face_landmarker.task" \
+  https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+"$PY" -m pip install --quiet -r "$HERE/requirements-dev.txt"
 echo "== Done"
