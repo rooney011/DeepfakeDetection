@@ -6,7 +6,7 @@ import type { Report, Step, TestId, TestResult } from "@dfd/contract";
 import { decide } from "./answer";
 import { agreeingTests, channelLikelihood, combinedLikelihood, findResult, isUsable } from "./evidence";
 import { buildReport } from "./report";
-import { ANSWER, STABILITY, TESTS, TIME_BUDGET_MS } from "./thresholds";
+import { ANSWER, LIVE_TIME_BUDGET_MS, STABILITY, TESTS, TIME_BUDGET_MS } from "./thresholds";
 import { type CheckKind, badResultFinding, consentFinding, consentWhy, failedFinding, timeoutFinding, whyText } from "./words";
 
 /** Runs one test and returns its result. Supplied by the app: the photo model, the server client, the live check. */
@@ -36,6 +36,7 @@ export async function runAgent(input: AgentInput): Promise<Report> {
   }
   const now = input.now ?? (() => Date.now());
   const started = now();
+  const budgetMs = input.kind === "live" ? LIVE_TIME_BUDGET_MS : TIME_BUDGET_MS;
   const steps: Step[] = [];
   const results = (): TestResult[] => steps.map((s) => s.result);
   let timedOut = false;
@@ -46,7 +47,7 @@ export async function runAgent(input: AgentInput): Promise<Report> {
     if (shouldStop(done)) break;
     const open = openTests(input, done);
     if (open.length === 0) break;
-    const remainingMs = TIME_BUDGET_MS - (now() - started);
+    const remainingMs = budgetMs - (now() - started);
     const fits = open.filter((t) => TESTS[t].seconds * 1000 <= remainingMs);
     if (fits.length === 0) {
       timedOut = true;

@@ -26,9 +26,10 @@ Everything a new Claude Code session needs to know about this project. `BUILD.md
 | Agent, evidence engine, caller rules, report in English | Ready and tested: `engine/`. Its limits are starting guesses, not yet fitted on our recordings |
 | Photo test in the browser | Works in desktop Chromium: preparation matches Python exactly, scores differ by up to 0.09 because the int8 model behaves differently on each runtime. Not yet tried on a phone |
 | Model server | Built and running on the real weights. Voice: 3 of 4 example AI clips caught, 0 of 2 real clips flagged (the model's own training data, so an easy test), 6 to 8 s per clip on this laptop. Face: finds small faces too, about 2 s per photo, capped at a weak sign until tuned. Voice probability uses a placeholder mapping until fitted on our recordings |
-| Live check, Telugu and Hindi report text | Not started |
+| Live check analysis | Built in `engine/src/live/`: face and hand tracking, head turn, glitch counting. Runs in Chromium on a still face. Not yet tried with a real person. Results marked Sample until fitted on our recordings |
+| Telugu and Hindi report text | Not started |
 | Website and app screens | Pavan: designs in progress |
-| Server, Android pop-up | Not started |
+| Android call pop-up | Built on GitHub Actions (`.github/workflows/android.yml`): download the APK from the run, then `adb install -r app-debug.apk`. Not yet tried on a phone |
 | Visual design | Drafts only, **nothing approved** (section 12) |
 
 Update this table whenever something changes.
@@ -118,7 +119,7 @@ A small decision policy in TypeScript, not a chatbot and not LangGraph.
 
 - Usefulness of a test = `p * (1 - p) * strength / (seconds + 0.5)`, where `p` is the current likelihood.
 - Run the most useful test that applies and is allowed. Record a step with a plain reason. Repeat.
-- Stop when a rule gives an answer, no useful test is left, or 30 seconds have passed.
+- Stop when a rule gives an answer, no useful test is left, or 30 seconds have passed (60 for a live check, because each move waits 10 seconds and asks once more).
 
 ### The evidence engine
 - Start at 50%. Add the log-odds of each useful test times its weight.
@@ -267,6 +268,7 @@ npm run samples -w @dfd/contract   # rewrite contract/samples/*.json after editi
 # plain photo test page, dev only (never part of the product)
 npm run dev -w @dfd/dev                # http://localhost:5173/photo.html
 HTTPS=1 npm run dev -w @dfd/dev        # https://<laptop IP>:5173/photo.html for a phone on the same Wi-Fi
+# live check page: http://localhost:5173/live.html (needs dev/models/face_landmarker.task and hand_landmarker.task)
 
 # model server setup: environment in ~/.venvs/dfd-server, model code in server/vendor/, weights in the Hugging Face cache
 bash server/setup.sh

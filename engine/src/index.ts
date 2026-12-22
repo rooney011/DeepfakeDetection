@@ -21,3 +21,6 @@ export type { CheckKind } from "./words";
 export { PhotoModel, type PhotoModelOptions } from "./photo/model";
 export { preparePhoto, type PreparedPhoto } from "./photo/prepare";
 export { photoRunners } from "./photo/runners";
+export { type Box, type Frame, analyzeHand, analyzeLook, analyzeTurn, glitches } from "./live/analyze";
+export { collect, liveRunners, type LiveSession } from "./live/runners";
+export { LiveTracker, type TrackerOptions } from "./live/tracker";

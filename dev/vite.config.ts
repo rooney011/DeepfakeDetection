@@ -9,13 +9,15 @@ import { type Plugin, defineConfig } from "vite";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const isolation = { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" };
-const types: Record<string, string> = { ".mjs": "text/javascript", ".wasm": "application/wasm", ".onnx": "application/octet-stream" };
+const types: Record<string, string> = { ".js": "text/javascript", ".task": "application/octet-stream", ".mjs": "text/javascript", ".wasm": "application/wasm", ".onnx": "application/octet-stream" };
 
 // Serves the photo model from models/ and onnxruntime-web's runtime files from node_modules.
 function projectFiles(): Plugin {
   const mounts: [string, string][] = [
     ["/models/", join(root, "models")],
     ["/ort/", join(root, "node_modules/onnxruntime-web/dist")],
+    ["/mediapipe/", join(root, "node_modules/@mediapipe/tasks-vision/wasm")],
+    ["/live-models/", join(root, "dev/models")],
   ];
   return {
     name: "dfd-project-files",

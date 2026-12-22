@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Live check (dev)</title></head>
+<body>
+<h1>Live check (dev only)</h1>
+<p>Plain test page. Not part of the product. Uses this device's camera in place of the other person's video. Results are marked Sample until the limits are fitted.</p>
+<p><button id="start">Start live check</button> <button id="save" disabled>Save frame numbers (JSON, no images)</button></p>
+<h2 id="say"></h2>
+<video id="video" autoplay playsinline muted width="480"></video>
+<pre id="status">Press Start.</pre>
+<pre id="report"></pre>
+<script type="module" src="./live.ts"></script>
+</body>
+</html>

@@ -142,3 +142,19 @@ export const photoWords = {
   stabilityHeld: "The sign held after a small change to the photo.",
   stabilityBroke: "The sign went away after a small change to the photo, so we do not trust it.",
 } as const;
+
+// Live check: instructions for the other person, and findings.
+
+export const liveWords = {
+  look: "Please look straight at the camera.",
+  turn: "Please turn your head slowly to one side, then back.",
+  hand: "Please pass your hand slowly across your face.",
+  again: "Sorry, we did not see that. Please try once more.",
+  lookDone: "We learned how this face looks when facing the camera.",
+  noFace: "No face was seen on the call.",
+  didNotTurn: "The person did not turn their head far enough.",
+  noHand: "We did not see a hand pass across the face.",
+  steady: "The face stayed steady during the move.",
+  someGlitches: "The face flickered or jumped a little during the move.",
+  manyGlitches: "The face broke up or jumped during the move, which swapped faces often do.",
+} as const;

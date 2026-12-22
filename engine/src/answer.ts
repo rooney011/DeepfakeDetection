@@ -60,7 +60,10 @@ export function decide(input: DecideInput): Decision {
 
   function inconclusiveCause(): Cause {
     if (findResult(results, "quality")?.sign === "not_useful") return "poor_quality";
-    if (results.some((r) => r.id.startsWith("live_") && r.sign === "not_useful")) return "instructions_not_followed";
+    // Only a finished live step can mean the person did not follow; a failed or timed-out one cannot.
+    if (results.some((r) => r.id.startsWith("live_") && r.status === "done" && r.sign === "not_useful")) {
+      return "instructions_not_followed";
+    }
     if (refused.length > 0 || faceTestRefused) return "needs_consent";
     if (likelihood >= ANSWER.likelyManipulatedMin) return "no_second_test";
     if (results.some((r) => r.status === "failed")) return "tests_failed";

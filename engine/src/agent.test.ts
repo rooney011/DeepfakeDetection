@@ -173,16 +173,16 @@ describe("agent when things go wrong", () => {
     expect(photo?.result.finding).toBe(badResultFinding);
   });
 
-  it("stops picking tests when the 30 seconds run out", async () => {
+  it("gives a live check 60 seconds before it stops picking tests", async () => {
     const clock = makeClock();
-    const hand = runner(result("live_hand", 0.1), clock, 12_000);
+    const hand = runner(result("live_hand", 0.1), clock, 27_000);
     const report = await runAgent(
       input({
         kind: "live",
         now: clock.now,
         runners: {
-          live_look: runner(result("live_look", 0.1), clock, 12_000),
-          live_turn: runner(result("live_turn", 0.1), clock, 12_000),
+          live_look: runner(result("live_look", 0.1), clock, 27_000),
+          live_turn: runner(result("live_turn", 0.1), clock, 27_000),
           live_hand: hand,
         },
       }),

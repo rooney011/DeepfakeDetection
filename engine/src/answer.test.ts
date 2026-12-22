@@ -118,6 +118,12 @@ describe("inconclusive", () => {
     expect(d.cause).toBe("instructions_not_followed");
   });
 
+  it("does not blame the person when a live step failed or timed out", () => {
+    const failed = result("live_turn", null, { status: "failed", sign: "not_useful" });
+    const d = decide({ ...photoInput([result("live_look", 0.1), failed]), kind: "live" });
+    expect(d.cause).toBe("tests_failed");
+  });
+
   it("is the answer for a middling likelihood", () => {
     const d = decide(photoInput([result("quality", null), result("photo", 0.5), result("origin", null)]));
     expect(d.answer).toBe("inconclusive");
