@@ -60,6 +60,8 @@ def create_app(models: dict | None = None) -> FastAPI:
         for name, cls in (("voice", VoiceModel), ("face", FaceModel)):
             status[name] = "loading"
             try:
+                if hasattr(cls, "download"):
+                    cls.download()
                 with job:
                     loaded[name] = cls()
                 status[name] = "ready"

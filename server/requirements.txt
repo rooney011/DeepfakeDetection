@@ -12,3 +12,6 @@ mediapipe
 opencv-python-headless
 pillow
 numpy
+pandas
+scikit-learn
+librosa

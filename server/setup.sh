@@ -21,10 +21,11 @@ mkdir -p "$HERE/vendor"
 [ -d "$HERE/vendor/gend/.git" ] || git clone --depth 1 https://github.com/yermandy/GenD "$HERE/vendor/gend"
 
 echo "== Model weights (about 2.5 GB, into the Hugging Face cache)"
+# Only the voice run we use (F-01): the repository holds several runs of 1.3 GB each.
 "$PY" -I -c '
 from huggingface_hub import snapshot_download
-for repo in ("TarikaHedaoo/indic-deepfake-voice-detection", "yermandy/GenD_CLIP_L_14"):
-    print(repo, "->", snapshot_download(repo))
+print(snapshot_download("TarikaHedaoo/indic-deepfake-voice-detection", allow_patterns=["F-01/*"]))
+print(snapshot_download("yermandy/GenD_CLIP_L_14"))
 '
 echo "== Face landmarks model (MediaPipe, Apache 2.0)"
 [ -f "$HERE/vendor/face_landmarker.task" ] || curl -fsSL -o "$HERE/vendor/face_landmarker.task" \

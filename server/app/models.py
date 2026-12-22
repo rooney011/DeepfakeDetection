@@ -86,6 +86,16 @@ def align_face(rgb: np.ndarray, landmarks: np.ndarray, size: int = t.FACE_SIZE, 
 class FaceModel:
     """GenD (CLIP ViT-L/14), MIT licence. Faces found with MediaPipe Face Landmarker."""
 
+    @staticmethod
+    def download():
+        """Fetch the weights first, without holding the job lock, so other tests keep working meanwhile."""
+        from huggingface_hub import snapshot_download
+
+        snapshot_download("yermandy/GenD_CLIP_L_14")
+        files = ["*.json", "*.txt", "*.safetensors"]
+        snapshot_download("openai/clip-vit-large-patch14", allow_patterns=files)  # GenD's backbone
+        snapshot_download("openai/clip-vit-base-patch16", allow_patterns=["*.json", "*.txt"])  # its image preprocessor
+
     def __init__(self):
         import mediapipe as mp
         from mediapipe.tasks.python import BaseOptions, vision
