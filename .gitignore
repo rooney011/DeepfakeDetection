@@ -28,6 +28,7 @@ __pycache__/
 # Build output and tools
 .claude/worktrees/
 dist/
+.next/
 coverage/
 *.tsbuildinfo
 
