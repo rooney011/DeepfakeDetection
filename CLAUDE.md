@@ -33,7 +33,7 @@ Everything a new Claude Code session needs to know about this project. `BUILD.md
 | Live check analysis | Built in `engine/src/live/`: face and hand tracking, head turn from where the head rests, glitch counting, the hand move waits until the hand has left the face. Stops after the first move when no face is seen. Runs in Chromium on a still face. Not yet tried with a real person or a real hand. Results marked Sample until fitted on our recordings |
 | Live call between two browsers | Built in `engine/src/call/`: WebRTC through the server's room, instructions shown on the other person's screen (only our own sentences). Two headless browsers connected over HTTPS through the dev server and the real model server. Not tried on phones. Without a TURN server both devices must be on the same Wi-Fi |
 | Telugu and Hindi report text | Draft in `engine/src/i18n/`, every sentence covered. **Not yet checked by a native speaker**, including the three answer labels |
-| Website and app screens | Pavan: designs in progress |
+| Website and app screens | Pavan's Next.js screens merged on 22 Dec (PR #1: 9 website and 8 phone screens in `web/`, builds and loads without errors). Being wired to the engine and server: file check, live call, caller check, settings, offline |
 | Android call pop-up | Built on GitHub Actions (`.github/workflows/android.yml`): download the APK from the run, then `adb install -r app-debug.apk`. Signed with the team debug key in `android/debug.keystore` (password "android", not a secret), so later builds install over earlier ones; the first install after 22 Dec 10 pm needs `adb uninstall app.callcheck` once. Same 1600 rule as the engine, with unit tests. Not yet tried on a phone |
 | Guide for Pavan | `docs/ENGINE.md`: how pages call the engine, files to serve, rules a page must keep. The call, face finder and `checkPhoto()` sections are still to be added |
 | Visual design | Drafts only, **nothing approved** (section 12) |
@@ -177,7 +177,7 @@ DeepfakeDetection/
   training/     exists: tuning scripts
   contract/     exists: shared types and sample results, frozen
   engine/       exists: agent, evidence engine, rules, report
-  web/          planned: Next.js app, built by Pavan only
+  web/          exists: Next.js app. Pavan owns the screens and their look
   server/       planned: FastAPI, voice, face, video, rooms
   android/      planned: call pop-up
   data/         planned: real/ and fake/<generator>/, never in git
@@ -296,13 +296,20 @@ cd server && ~/.venvs/dfd-server/bin/python scripts/fit_voice.py ../data/voice/r
 
 Packages export their TypeScript source directly, so the web app needs `transpilePackages: ["@dfd/contract", "@dfd/engine"]` in `next.config`.
 
+```bash
+# web app (from the project folder). predev/prebuild copy the engine files into web/public/engine-files first.
+npm run dev -w @dfd/web                    # http://localhost:3000, /api is passed to the model server on port 8000
+npm run dev -w @dfd/web -- --experimental-https -H 0.0.0.0   # https for phones on the same Wi-Fi
+npm run build -w @dfd/web
+```
+
 Add the commands for the web app, server and Android app here as soon as they exist.
 
 ## 12. Design status
 
 **Nothing is approved. Do not design or style anything until Charan says so.**
 
-**Claude Code does no frontend work: no pages, no screens, no styling, nothing in `web/`.** Pavan turns the designs into the web app and the app screens. The engine is code his pages call.
+**Claude Code does no design work: no new screens, no styling, no visual changes.** Pavan turns the designs into the web app and the app screens. Since 22 Dec, at the team's request, Claude Code wires Pavan's screens to the engine and server (logic only, his look kept exactly, every visible change listed for him). `web/src/lib/` holds that wiring.
 
 - Rejected: three phone app directions (poster, camera, everyday).
 - Website first, app screens later.
