@@ -14,7 +14,7 @@ An app that helps a person decide whether to trust a photo, a voice, a video or 
 
 An agent picks one test at a time, reads the result, and decides whether to run another or stop.
 
-Event: 20-hour hackathon, PS-CYBER-02. Build order: photo, live check, caller check, voice, then video. If we fall behind, drop video first.
+Event: 20-hour hackathon, PS-CYBER-02. Build order: photo, live check, caller check, voice, then video. If we fall behind, drop video first. Voice moved to next steps at the 9 pm checkpoint on 22 December (no recordings of our own voices), and video waits with it.
 
 ## 2. Rules for every session
 
@@ -266,7 +266,7 @@ Do not quote anything for the live check until it has run on our own sessions.
 | 5:00 pm | Step 0 is on `main` | Nobody starts a lane |
 | 6:30 pm | Photo test runs in the phone's browser | Run it on the server, drop the offline claim |
 | 7:30 pm | Android pop-up appears on a real call | Use the notification |
-| 9:00 pm | Voice test answers on our own voices | Move voice to next steps |
+| 9:00 pm | Voice test answers on our own voices | Move voice to next steps (**done**, 22 Dec) |
 | 10:00 pm | Live check records both people | Prepare a recorded session |
 | 12:00 am | Everything works together with the real screens | Drop video |
 | 3:00 am | No new features after this | |

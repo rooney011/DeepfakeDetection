@@ -21,7 +21,7 @@ Everything a new Claude Code session needs to know about this project. `BUILD.md
 | Photo model, tuned and calibrated | Ready: `models/photo_model_int8.onnx` |
 | Tuning scripts | Ready and tested: `training/` |
 | Shared result format and sample results | Ready: `contract/`, frozen |
-| Voice model | Run once on 100 clips, not connected |
+| Voice model | **Moved to next steps** at the 9 pm checkpoint (22 Dec): no recordings of our own voices yet. The server endpoint and the fitting tool stay; do not demo or quote voice results |
 | Face-swap model | Run once on 32 sample faces, not tuned, not trustworthy yet |
 | Agent, evidence engine, caller rules, report in English | Ready and tested: `engine/`. Its limits are starting guesses, not yet fitted on our recordings |
 | Photo test in the browser | Works in desktop Chromium: preparation matches Python exactly, scores differ by up to 0.09 because the int8 model behaves differently on each runtime. Not yet tried on a phone |
@@ -90,9 +90,9 @@ Finish each row before starting the next.
 | 1 | **Photo check:** quality check, photo test, stability test, all in the browser with no upload | A phone in airplane mode gives a full report |
 | 2 | **Live check:** link, head turn, hand across the face, likelihood after each step | A real person and a swapped face give clearly different scores |
 | 3 | **Caller check:** three questions, rules, Android pop-up | The pop-up appears on a real call from an unknown number |
-| 4 | **Voice check:** AI voices in Telugu, Hindi, Tamil and English | Our own voices and AI copies of them are told apart |
+| 4, moved to next steps | **Voice check:** AI voices in Telugu, Hindi, Tamil and English | Our own voices and AI copies of them are told apart. Moved at the 9 pm checkpoint on 22 Dec because we had no recordings. Comes back when someone records |
 | 5 | **Report:** answer, likelihood, step log, next step, SHA-256, PDF | Someone new understands it without help |
-| 6 | **Video check:** sampled frames and sound, scored separately | A real face with a fake voice is caught |
+| 6 | **Video check:** sampled frames and sound, scored separately | A real face with a fake voice is caught. Needs the voice check, so it waits with it |
 | 7 | **Extras:** face-swap test, origin check (C2PA), Telugu and Hindi text, spoken digits challenge | Only if 1 to 6 work |
 | Later | Lip-sync check, known-voice match, kit for video KYC | After the hackathon |
 
@@ -320,8 +320,8 @@ This folder looks like it is on a Windows-formatted (NTFS) drive. If `npm instal
 
 1. **0 to 10 s:** put the phone in airplane mode.
 2. **10 to 30 s, photo:** scan a real photo we have already tested, then an AI-made one. Do not open with a judge's own photo.
-3. **30 to 50 s, voice:** go back online. A teammate's real voice note, then an AI copy of the same voice.
-4. **50 to 80 s, live:** a teammate joins the link wearing another teammate's face. Head turn, then hand across the face. The swap breaks on the big screen.
+3. **30 to 35 s:** go back online. Voice is in next steps (moved at the 9 pm checkpoint): say so in one sentence, do not demo it.
+4. **35 to 80 s, live:** a teammate joins the link wearing another teammate's face. Head turn, then hand across the face. The swap breaks on the big screen.
 5. **80 to 90 s:** the report opens. If there is time, show the caller pop-up.
 
 Keep a recorded live session as a backup, and say that it is recorded.
