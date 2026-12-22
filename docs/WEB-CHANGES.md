@@ -1,0 +1,86 @@
+# Visible changes to the web screens, 22 December 2026
+
+For Pavan. Claude Code connected your screens to the engine and the model server (commit ed2d3c4). Your layout, colours and type were kept. This is every change you can see, so you can restyle or undo any of it. The logic lives in `web/src/lib/`.
+
+## Things to decide or redesign
+
+- **Screen for the person being checked** (`/m/person#join=CODE`): put together from your `m/person` parts, with the heading "Live check". Please design it properly.
+- **`/caller`** (opened by the Android pop-up) now shows your phone caller screen, not the website layout. Please confirm.
+- **Caller question 1** merges OTP, CVV or PIN, card number and installing an app. The engine gives each its own reason, so a small "Which did they ask for?" row was added. Keep it, or redesign question 1.
+- **Warning signs** (money, a link, staying on the call, police): the engine can use them, but the page does not ask yet. Your "These add a warning" card is text only.
+- **Dashboard status text** is out of date: "What is built" still says Voice model "Not connected", Live check and Android pop-up "Not started", and the "Check a person" card says "Not built yet". The wording is yours to choose.
+- **Page words in Telugu and Hindi:** the engine's sentences are translated (drafts), but words the pages add (progress lines, labels, status chips, caller answer words) are English only.
+- **Stopping a file check** saves no report and shows "Stopped. No report was saved." A stopped or abandoned live check is saved (Inconclusive). Say if you want either changed.
+- **Download PDF and Share** on the report screens are not connected yet.
+- **App name** in the install manifest is MORPHEUS, from your layout. The product name is not decided (CLAUDE.md). The install description now reads "Checks photos, voice notes, short videos, live calls and callers for signs of manipulation or a scam."
+
+## File check, results and reports
+
+- /check-file and /m/file: 'Choose a file' now opens the file picker (on the phone it was a link to /m/result; it is now a button with the same style). The drop area accepts dropped files on both. A hidden file input was added.
+- /m/file: 'Take a photo' opens the camera (a hidden input with capture=environment) and is disabled while a check runs.
+- While a check runs, the drop-area title reads 'Checking your photo', 'Checking your voice note' or 'Checking your video'. The grey line under it shows progress: 'Loading the photo model. The first time takes a while.', 'Checking the photo.', 'Sending the voice note to our server. This takes a few seconds.', then '<Test name>: <engine finding> Likelihood 0.41.' after each step.
+- While a check runs, the white 'Choose a file' button reads 'Stop the check'. After stopping, the line reads 'Stopped. No report was saved.'
+- Errors appear in the same grey line: 'This file cannot be checked. Choose a photo, voice note or short video.', the engine's 'This photo could not be opened in this browser.', 'The file is larger than 25 MB.' and the photo-model load errors.
+- The consent checkbox is now controlled, starts unticked, and is disabled (browser grey) while a check runs. When it is ticked, the line under the drop title reads: 'A photo is tested on this phone first. With your consent, a photo with a face, a voice note or a video also goes to our server, which deletes it after the test.'
+- 'What we can test today' pills for Voice note and Short video now come live from the server's /health: 'Ready' in the cyan pill style, 'Loading' or 'Not connected' in the yellow style. Short video's grey 'Not started' pill is gone. The Photo pill is unchanged.
+- /m/result: title by kind (Photo check, Voice note check, Video check, Live check). Answer label in the answer colour (#FFCB3D, #0BEBE9 or #f4f4f5, the colours already used for the three answers on /check-file), with the engine's reason underneath. Likelihood value and a likelihood line drawn from the steps. One row per step with the engine's finding. The step-list heading is 'Tests, all on this phone', 'Tests on this phone and our server', 'Tests on our server' or 'Tests'. Next step comes from the report, and 'Open the report' goes to /m/report?id=. Step names keep to one line (whiteSpace nowrap) so 'Face-swap test' does not break into three lines.
+- /m/report and /reports: rows are Answer, Reason (new row in the same row style), Likelihood, Type (replaces 'File', because file names are not kept), Checked, Step 1..n as '<Test name>: <finding>', and Next step. Full SHA-256 fingerprint: on /m/report the span gained minWidth 0 and overflowWrap anywhere so 64 characters wrap. A live report shows 'None. A live check has no file.'
+- On every report screen, the Sample pill, chip and top notice appear only when isSample(report) is true, or on Pavan's fixed sample. With a sample report, '(Sample)' is added after the answer, the likelihood and each sample step.
+- /reports Language card: the Telugu and Hindi radios are enabled and save the choice (setLanguage). Their status text changes from 'Not started' to 'Draft'.
+- /checks: the table lists this device's saved reports. The first column header reads 'Report' with an 'Open report' link per row (it stays 'File' on the sample rows). The When, Type, Answer, Likelihood, Next step and short Fingerprint columns are live. The 'Checks shown' count and its note are live ('None are samples', 'It is a sample', 'All four are samples', '2 of 5 are samples'). The All/Photo/Voice/Video chips now filter, and the active one takes the existing 'All' style. Top notice: 'Every row on this page is a sample.' or 'Rows marked Sample are samples.', or none.
+- Dashboard (/): when a report exists, it replaces the sample check:
+  - the title follows the kind, with the short fingerprint beside it;
+  - the chips show Sample (if any step is a sample), the type, 'Ran on this phone' if a test ran on the device, and 'Nothing uploaded' or 'Sent to our server with consent';
+  - the answer card's header reads 'Latest check' instead of 'Sample check';
+  - answer, reason, likelihood, the likelihood line, 'Tests run N in X s' with test names, and the full fingerprint are live;
+  - the step cards come from the report, with top borders #FFC21A, #FFC940 or #6f6f78 by sign;
+  - the step-log table, including its Stop row, comes from the report;
+  - top notice: 'Latest check shown. Model numbers are measured.' (with 'It is a sample.' when isSample).
+  Measured model numbers, 'What is built' and 'Limits' are unchanged.
+- Screens that read saved reports show their cards a moment after the page loads, because reports are read from this device in an effect. This avoids flashing the sample before a real report appears.
+
+## Live check and caller check
+
+- /check-person: the "Not built yet" chip now shows the call status: No call yet, Opening the call, Waiting for the other person, Connecting, On the call, Check running, Call ended. "No results measured yet" is unchanged.
+- /check-person: the other person's video fills the glass panel behind Pavan's corner brackets (cover fit, same 20px corners). A hidden audio element plays their sound. "The other person's face is tracked here" shows only while there is no video; otherwise the box shows nothing, or the call's end reason or the camera error when there is one.
+- /check-person: the Step 1 and Step 2 cards turn their top line white (Pavan's #ffffff) while that move runs. Once the move is done, its label is replaced by the engine's finding, and the caption reads "Step 1 · Sample".
+- /check-person: the likelihood card shows a percentage after each step instead of "No result yet", and its caption reads "Likelihood after each step · Sample".
+- /check-person: new card at the top of the right column (copies glassCard; the large text copies the page heading style). During a check it shows "Asking them now" and the current instruction. Afterwards it shows "Result · Sample", the answer from ANSWER_LABELS, the reason and the next step.
+- /check-person: the "Your link" card shows the real link instead of [YOUR LINK]. "Copy link" works and shows "Copied" or "Could not copy" for 2 seconds. Next to it, in the same white Copy-link style: "Start the call"; "Start the check" or "Stop the check" once connected; "Hang up" while in a call. A new link appears after each call ends.
+- /m/person (checker on a phone): the header pill shows the call status instead of "Not built yet". Video in the 220px box. Same step-card highlight, findings and Sample marks, likelihood % · Sample. An "Asking them now" / "Result" card (mobileCard) above the link card. The link text now wraps (overflow-wrap added, because a real link is long). Copy link works; Share opens the phone's share sheet and falls back to copying. A second button row: Start the call / Start the check / Stop the check (white) and Hang up (Pavan's Share style).
+- /m/person#join=CODE (new screen for the person being checked, built from m/person's own parts): heading "Live check", status pill, own camera mirrored in the box ("Your camera shows here" until it starts), Step 1 and Step 2 cards with no likelihood card, and a "This call" card. That card says "Your camera and microphone go straight to the person who sent this link. We do not record the call.", then during a check "A check is running. Follow the instructions here." with the instruction in large text, then "The check is over." Buttons: Join the call (white) / Leave the call (Share style).
+- /check-caller and /m/caller: the result now comes from checkCaller. The engine's reasons are shown one per line in Pavan's reason style. Pavan's answer words ("Likely a scam", "Cannot confirm this caller") and colours are kept.
+- /check-caller and /m/caller: after "Yes" to question 1, a new row "Which did they ask for?" offers four toggles: OTP, CVV or PIN, Card number, Install an app. They use the Yes/No button style, but with side padding so the longer labels fit (on the phone the row wraps). Until one is picked, the result says "Pick what they asked for."
+- /check-caller and /m/caller: the yellow dashed 1600 warning box appears only when the engine gives its 1600 warning, and shows the engine's sentence instead of Pavan's "Commercial banks had to move service calls..." text. With a real 1600 number from the pop-up, no box appears.
+- /check-caller and /m/caller: once there is a result, the next-step card shows the engine's sentence (it now ends with a full stop). Reasons, warning and next step appear in Telugu or Hindi when set; the answer words stay in English.
+- /check-caller: the "On your phone" card now says "Not yet tried on a phone." instead of "Not built yet."
+- /caller (the page the Android pop-up opens) now shows Pavan's phone caller screen (m/caller) instead of the website layout with its 256px sidebar.
+
+## Settings, More, Help and offline
+
+- Settings, Privacy: 'Send media to our server for face and voice tests' is now greyed out and always off. Its line now reads 'Off until you agree. We ask on the check screen, for each file.' Before, it was a box you could tick that did nothing.
+- Settings, Privacy: new last row 'Past checks on this device' showing 'N kept. Answers and fingerprints only, never the files.', with a 'Clear past checks' pill button (the filter-pill style from the checks page).
+- Settings, Caller check: the pop-up row's line now reads 'Android 10 or newer. Turn it on in our Android app.' instead of 'Not built yet.'
+- Settings, Report: 'Let AI reword the report' is greyed out, and its line adds 'Not built yet: a fixed template writes every report.'
+- Settings, Report: 'Add the file fingerprint (SHA-256)' is ticked and greyed out, with 'Always on.' added, because every report shows the fingerprint.
+- Settings, Language: the Telugu and Hindi choices now work and are saved. Under each it says 'Draft. Report text only' instead of 'Not started'.
+- Settings: new 'Model server' card at the bottom of the right column. It has a 'Server address' label and one line of explanation, a text box styled like the top bar's search box (shows the default address as a hint), a 'Save' pill, a note when an address is refused or saved, and a live status line such as 'Connected. Face-swap test ready, voice test ready.' or 'Could not reach the model server. The photo test still runs on this device.'
+- More (phone): the 'Models' row now opens /help#models.
+- More, Privacy: 'Send media to our server' is greyed out and always off. Its line reads 'Off until you agree. Asked on the check screen, for each file'.
+- More, Privacy: the pop-up row's line reads 'Android 10 or newer. Turn it on in our Android app', and the row now has a divider under it.
+- More, Privacy: new last row 'Past checks on this phone' showing 'N kept. Answers and fingerprints only', with a 'Clear' pill.
+- More, Report: 'Let AI reword the report' is greyed out, with 'Not built yet. It never decides the answer'.
+- More, Language card: the right-hand text now reads 'Telugu and Hindi are drafts'. Three choice rows were added under it (English 'Ready', Telugu and Hindi 'Draft, report text only') in the Privacy card's row style.
+- More: new 'Model server' card at the bottom, the same as on Settings, in the phone card style.
+- Help: the answer names and the 0.90 and 0.10 limits now come from the engine. The text on screen is unchanged.
+- Help: new 'Models' section at the bottom, 'What each one can and cannot do', with five cards in the page's own card style: Photo test, Stability test, Face-swap test, Voice test and Live check. Each says where the test runs and its limits.
+- Website side menu: 'Models' now opens /help#models. Before, it went to a page that does not exist.
+- Browser bar colour is black on Android. The site can be installed as an app called 'MORPHEUS' that opens on /m. Its icon is the side-menu logo (same shapes and colours) on the same dark tile.
+- Production builds only: after one online visit, every page and the photo check work in airplane mode. A page that was never saved shows a plain dark note: 'This page is not on this phone yet. Open it once while online, and it will work offline after that.'
+- Not on screen: on the first online visit the phone downloads about 75 MB in the background (photo model, onnxruntime, MediaPipe and the two .task files).
+
+## Changed by Claude Code after the builders
+
+- `/caller`, `/check-caller`, `/m/caller`: the number from the pop-up is removed from the address bar as soon as it is read. Nothing changes on screen.
+- Live check: when the other person leaves partway, the result card now reads "The other person left the call before the check finished. That is a warning, not proof." with the next step "Do not act on anything from this call until you can check with the person another way."
+- Voice results show "Sample" until the voice test is fitted on our own recordings.
