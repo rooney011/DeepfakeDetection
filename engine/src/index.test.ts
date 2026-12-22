@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Answer } from "./index.js";
+import type { Answer } from "./index";
 
 describe("engine workspace", () => {
   it("resolves contract types", () => {
