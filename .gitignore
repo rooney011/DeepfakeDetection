@@ -29,6 +29,8 @@ __pycache__/
 .claude/worktrees/
 dist/
 .next/
+.next-*/
+web/public/engine-files/
 coverage/
 *.tsbuildinfo
 
