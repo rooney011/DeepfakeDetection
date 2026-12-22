@@ -1,0 +1,66 @@
+// HTTPS front for the website, so a phone on the same Wi-Fi can use its camera (a phone only allows that over HTTPS).
+// It passes every request, WebSockets included, to the site running on this laptop, and prints the address to open.
+//
+//   node dev/phone-https.mjs [sitePort=3300] [httpsPort=3443]
+//
+// The address uses the laptop's network name (for example https://pop-os.local:3443), which stays the same when the
+// laptop's IP address changes. The certificate is made here with openssl and kept in ~/.cache/dfd-phone, never in git.
+// It is self-made, so each browser shows a warning once: choose Advanced, then Proceed.
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import https from "node:https";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+
+const SITE = { host: "127.0.0.1", port: Number(process.argv[2] ?? 3300) };
+const PORT = Number(process.argv[3] ?? 3443);
+const name = `${os.hostname().toLowerCase()}.local`;
+const ips = Object.values(os.networkInterfaces()).flat()
+  .filter((a) => a && a.family === "IPv4" && !a.internal && !a.address.startsWith("172.17.")).map((a) => a.address);
+
+// One certificate for the name and today's addresses. Made again when an address is new or it is a month old.
+const dir = path.join(os.homedir(), ".cache", "dfd-phone");
+mkdirSync(dir, { recursive: true });
+const key = path.join(dir, "key.pem"), cert = path.join(dir, "cert.pem"), made = path.join(dir, "made.json");
+const wanted = { names: [name, "localhost"], ips: [...ips, "127.0.0.1"].sort() };
+const have = existsSync(made) && existsSync(key) && existsSync(cert) ? JSON.parse(readFileSync(made, "utf8")) : null;
+const fresh = have && Date.now() - have.at < 25 * 24 * 3600 * 1000 && wanted.ips.every((ip) => have.ips.includes(ip));
+if (!fresh) {
+  const san = [...wanted.names.map((n) => `DNS:${n}`), ...wanted.ips.map((ip) => `IP:${ip}`)].join(",");
+  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert, "-days", "30",
+    "-subj", `/CN=${name}`, "-addext", `subjectAltName=${san}`], { stdio: "ignore" });
+  writeFileSync(made, JSON.stringify({ at: Date.now(), ...wanted }));
+}
+
+const server = https.createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
+  const up = http.request({ ...SITE, method: req.method, path: req.url, headers: { ...req.headers, "x-forwarded-proto": "https" } }, (r) => {
+    res.writeHead(r.statusCode ?? 502, r.headers);
+    r.pipe(res);
+  });
+  up.on("error", () => {
+    if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain" });
+    res.end(`The website is not running on port ${SITE.port}. Start it first.`);
+  });
+  req.pipe(up);
+});
+server.on("upgrade", (req, socket, head) => {
+  const up = net.connect(SITE.port, SITE.host, () => {
+    up.write(`${req.method} ${req.url} HTTP/1.1\r\n${Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`).join("\r\n")}\r\n\r\n`);
+    if (head.length) up.write(head);
+    socket.pipe(up);
+    up.pipe(socket);
+  });
+  const end = () => { socket.destroy(); up.destroy(); };
+  up.on("error", end);
+  socket.on("error", end);
+});
+server.on("error", (error) => { console.error(`Could not open port ${PORT}: ${error.message}`); process.exit(1); });
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`\nOpen this on the laptop (the phone gets its link from the "Copy link" button):`);
+  console.log(`  https://${name}:${PORT}/check-person`);
+  for (const ip of ips) console.log(`  https://${ip}:${PORT}/check-person     (if the name does not open on the phone)`);
+  console.log(`\nBoth devices must be on the same Wi-Fi. Each browser shows a certificate warning once: Advanced, then Proceed.`);
+  console.log(`If the phone cannot open the page at all: sudo ufw allow ${PORT}/tcp\n`);
+});

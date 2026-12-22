@@ -325,6 +325,11 @@ Packages export their TypeScript source directly, so the web app needs `transpil
 # Demo (team decision, 23 Dec): build with NEXT_PUBLIC_DFD_SERVER set to the one tunnel address, and do not change
 # the server in Settings on only one phone: the join link carries only the room code, so both phones must use the same server.
 # A build with its own NEXT_DIST_DIR rewrites web/tsconfig.json and web/next-env.d.ts: put them back before committing.
+# Phone test on the same Wi-Fi, one command (model server + website + an HTTPS front; nothing leaves the network).
+# It prints the address, which uses the laptop's network name (https://pop-os.local:3443/check-person) so it stays
+# the same when the laptop's IP changes. Self-made certificate: each browser warns once. Tried once with an Android
+# phone on 23 Dec: the call connected. Not tried on an iPhone, where a self-made certificate may block the call.
+bash dev/phone.sh                          # add --build after code or model changes
 npm run dev -w @dfd/web                    # http://localhost:3000, /api is passed to the model server on port 8000
 npm run dev -w @dfd/web -- --experimental-https -H 0.0.0.0   # https for phones on the same Wi-Fi
 npm run build -w @dfd/web
