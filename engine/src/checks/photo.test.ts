@@ -90,6 +90,26 @@ describe("checkPhoto", () => {
     expect(report.answer).toBe("no_sign_found");
   });
 
+  it("treats a long photo with no face found as maybe showing one", async () => {
+    vi.stubGlobal("createImageBitmap", vi.fn(async () => ({ width: 1080, height: 4000, close: closed })));
+    const f = fakeFetch();
+    const refused = await checkPhoto({ file, model: model(0.02), finder: finder(noFace), server: { baseUrl: BASE, consent: false, fetch: f.fetch } });
+    expect(f.fn).not.toHaveBeenCalled();
+    expect(stepOf(refused.steps, "face_swap")?.result.status).toBe("skipped");
+    expect(refused.answer).toBe("inconclusive");
+    const allowed = await checkPhoto({ file, model: model(0.02), finder: finder(noFace), server: { baseUrl: BASE, consent: true, fetch: f.fetch } });
+    expect(f.fn).toHaveBeenCalledTimes(1);
+    expect(stepOf(allowed.steps, "face_swap")?.result.status).toBe("done");
+  });
+
+  it("keeps a 3:1 photo with no face as having none", async () => {
+    vi.stubGlobal("createImageBitmap", vi.fn(async () => ({ width: 3000, height: 1000, close: closed })));
+    const f = fakeFetch();
+    const report = await checkPhoto({ file, model: model(0.02), finder: finder(noFace), server: { baseUrl: BASE, consent: true, fetch: f.fetch } });
+    expect(f.fn).not.toHaveBeenCalled();
+    expect(report.answer).toBe("no_sign_found");
+  });
+
   it("without a finder, acts as if there is a face", async () => {
     const f = fakeFetch();
     const refused = await checkPhoto({ file, model: model(0.02), server: { baseUrl: BASE, consent: false, fetch: f.fetch } });

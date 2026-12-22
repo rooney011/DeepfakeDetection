@@ -178,6 +178,14 @@ export const LIVE = {
   handShare: 0.3,
   /** After the turn, the head counts as back when it is within this many degrees of where it rested. Starting guess. */
   backDegrees: 10,
+  /** The hand must be over the face in at least this many frames in a row for the hand move to count. Starting guess. */
+  handCoverFrames: 2,
+  /** The resting yaw comes from the last this-many look frames whose yaws agree... Starting guess. */
+  restFrames: 5,
+  /** ...to within this many degrees of each other. Starting guess. */
+  restSpreadDegrees: 8,
+  /** A received video that shows no new frame for this long stops the move as failed. Starting guess. */
+  stalledMs: 3000,
 } as const;
 
 /**
@@ -220,4 +228,17 @@ export const FACE_SEARCH = {
   sameFaceCentreShare: 0.5,
   /** Faces MediaPipe reports per image or tile, as on the server (num_faces=4). */
   maxFacesPerLook: 4,
+  /** A photo whose long side is more than this many times its short side (screenshots, panoramas) is searched in square tiles. */
+  squareFromAspect: 2,
+  /** Square-tile levels for those long photos, after the whole image: 1 = squares the size of the short side. */
+  longLevels: [1, 2, 4] as readonly number[],
+  /**
+   * A photo whose long side is more than this many times its short side (long chat screenshots) counts as
+   * "may have a face" when no face is found, so it never gets "No sign" without the face-swap test.
+   * Team decision, 22 Dec: the face search is less sure on such photos.
+   */
+  unsureAboveAspect: 3,
 } as const;
+
+/** Uploads to the model server. The server refuses more than this too (server/app/thresholds.py MAX_UPLOAD_BYTES). */
+export const UPLOAD = { maxBytes: 25 * 1024 * 1024 } as const;

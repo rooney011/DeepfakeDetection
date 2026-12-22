@@ -132,7 +132,8 @@ A small decision policy in TypeScript, not a chatbot and not LangGraph.
 - The stability test only confirms or cancels the photo sign. It is not separate evidence.
 - Picture and sound are scored separately, and the higher one is the likelihood, so a real face cannot hide a fake voice.
 - `likely_manipulated`: likelihood 0.90 or more **and** a second test agrees. For a photo, passing the stability test counts as the second.
-- `no_sign_found`: every test that applies was run, and likelihood is 0.10 or less. Not allowed when a face is present and the server was refused.
+- `no_sign_found`: every test that applies was run, and likelihood is 0.10 or less. Not allowed when a face is present and the face-swap test did not run (refused, failed or missing). A photo longer than 3:1 with no face found counts as having a face (team decision, 22 Dec: the face search is less sure on long screenshots).
+- Live check: if the other person leaves before the check ends, the answer is `inconclusive` and the reason treats it as a warning, as with a refusal (section 15). A dropped connection reads as a connection problem instead.
 - Everything else is `inconclusive`.
 - Keep all limits in one file, `engine/src/thresholds.ts`.
 
@@ -142,6 +143,7 @@ A small decision policy in TypeScript, not a chatbot and not LangGraph.
 - Says they are a bank, but the number does not start with 1600: a warning. Commercial banks had to move service calls to 1600 numbers by 1 January 2026 ([TRAI](https://trai.gov.in/sites/default/files/2025-11/PR_No.135of2025.pdf)).
 - Everything else: `cannot_confirm`. Correct details prove nothing, because some scammers already know them.
 - Asked for money, to open a link or to stay on the call, or says they are police: add a warning. It does not change the answer.
+- The Android pop-up passes the number in the link after `#`. The caller page reads it once, removes it from the address bar at once, and never stores or logs it.
 - The next step is always to hang up and call the number printed on the card.
 
 ### What phones allow
@@ -239,7 +241,7 @@ Photo model, 600 public photos (Defactify), half real and half AI-made. Average 
 | Photo, about 6,000 | Public photos plus about 300 from our own phones | Six AI generators |
 | Face swap | Our own faces | DeepFakeFace plus swaps of our own team |
 | Voice | FLEURS in Telugu, Hindi and English, plus our own recordings | IndicSynth plus AI copies of our own voices |
-| Live | Our team doing each move | Our team wearing a swapped face. 72 short sessions in all |
+| Live | Our team doing each move | Our team wearing a swapped face. 72 short sessions in all. Include fingers resting on the cheek without hiding the face, and a face that comes back late after the hand. Save each with "Save frames" on the call page (`?label=real` or `?label=swapped`) |
 
 - Keep every copy of the same picture in the same part: training, calibration or test.
 - Leave one generator out of training and test on it.

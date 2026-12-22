@@ -9,6 +9,7 @@ import { preparePhoto } from "../photo/prepare";
 import { photoRunners } from "../photo/runners";
 import { type ServerOptions, serverRunners } from "../remote/client";
 import { sha256Hex } from "../report";
+import { FACE_SEARCH } from "../thresholds";
 
 export interface PhotoCheckInput {
   /** The photo exactly as the user picked it. Do not resize or compress it first. */
@@ -51,16 +52,19 @@ export async function checkPhoto(input: PhotoCheckInput): Promise<Report> {
 }
 
 /**
- * Does the photo show a face? When we cannot tell (no finder, the finder failed, or the check was stopped
- * during the search) the answer is true. That is the careful choice: with a face the engine never answers
- * "No sign of manipulation found" unless the face-swap test ran too (CLAUDE.md section 5).
+ * Does the photo show a face? When we cannot tell (no finder, the finder failed, the check was stopped
+ * during the search, or a long photo such as a chat screenshot showed no face) the answer is true. That is the
+ * careful choice: with a face the engine never answers "No sign of manipulation found" unless the face-swap
+ * test ran too (CLAUDE.md section 5).
  */
 async function showsFace(file: Blob, finder: PhotoCheckInput["finder"], signal: AbortSignal | undefined): Promise<boolean> {
   if (!finder) return true;
   let bitmap: ImageBitmap | undefined;
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-    return (await finder.find(bitmap, signal)).hasFace;
+    if ((await finder.find(bitmap, signal)).hasFace) return true;
+    const long = Math.max(bitmap.width, bitmap.height) / Math.max(1, Math.min(bitmap.width, bitmap.height));
+    return long > FACE_SEARCH.unsureAboveAspect;
   } catch {
     return true;
   } finally {

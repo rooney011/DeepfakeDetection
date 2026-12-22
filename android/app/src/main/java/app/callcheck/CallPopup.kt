@@ -30,7 +30,11 @@ object CallPopup {
         else
             "Unknown number. Says they are your bank?"
 
-    /** Opens our caller check. The number goes after #, so it stays on the phone and is not sent to the server. */
+    /**
+     * Opens our caller check. The number goes after #, so the browser never sends it to any server. It can still
+     * land in the browser's history, so the caller page reads it once and removes it from the address bar at once
+     * (history.replaceState), and never stores it (CLAUDE.md rule 6).
+     */
     fun checkIntent(context: Context, number: String): Intent =
         Intent(Intent.ACTION_VIEW, Uri.parse("${Prefs.webAddress(context)}/caller#n=${Uri.encode(number)}"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
