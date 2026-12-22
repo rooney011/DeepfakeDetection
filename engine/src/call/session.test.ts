@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { runAgent } from "../agent";
+import { isPlainError } from "../errors";
 import type { Frame } from "../live/analyze";
 import { liveRunners } from "../live/runners";
-import { liveWords } from "../words";
+import { LIVE, LIVE_TIME_BUDGET_MS } from "../thresholds";
+import { failedFinding, liveWords } from "../words";
 import { fakeNetwork, fakeStream, fakeTrack, settle } from "./fakes";
 import { type Call, callWords, joinCall, makeRoomCode } from "./room";
 import { type CheckMessage, INSTRUCTIONS, type FrameSource, onInstruction, remoteLiveSession } from "./session";
@@ -39,6 +42,14 @@ function tracker(): FrameSource & { seen: { video: HTMLVideoElement; withHands: 
     },
   };
 }
+
+/** A <video> whose count of pictures shown is whatever `count()` says. */
+const countingVideo = (count: () => number): HTMLVideoElement =>
+  ({ getVideoPlaybackQuality: () => ({ totalVideoFrames: count() }) }) as unknown as HTMLVideoElement;
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("the live check over a call", () => {
   it("the other person's page sees the check start, each instruction, and the end", async () => {
@@ -94,7 +105,7 @@ describe("the live check over a call", () => {
     const { checker, checked } = await pair();
     const t = tracker();
     const session = remoteLiveSession({ call: checker, tracker: t, video });
-    expect(session.observe(true).face).not.toBeNull();
+    expect(session.observe(true)?.face).toBeTruthy();
     session.observe(false);
     expect(t.seen).toEqual([{ video, withHands: true }, { video, withHands: false }]);
     checker.close();
@@ -107,6 +118,85 @@ describe("the live check over a call", () => {
     checked.close();
     await checker.ended;
     expect(() => session.observe(false)).toThrow(callWords.left);
+  });
+
+  it("skips a picture it has already seen, and fails the move once the video has stalled", async () => {
+    const { checker, checked } = await pair();
+    const t = tracker();
+    const counts = [1, 2, 3, 3, 3, 3];
+    let reads = 0;
+    let clock = 0;
+    const session = remoteLiveSession({ call: checker, tracker: t, video: countingVideo(() => counts[reads++] ?? 3), now: () => clock });
+    const seen = [0, 100, 200, 300, 400].map((ms) => ((clock = ms), session.observe(false)));
+    expect(seen.map((f) => (f === null ? "none" : "frame"))).toEqual(["frame", "frame", "frame", "none", "none"]);
+    expect(t.seen.length).toBe(3); // the tracker never read the same picture twice
+    clock = 200 + LIVE.stalledMs - 1;
+    expect(session.observe(false)).toBeNull();
+    clock = 200 + LIVE.stalledMs; // 3 seconds after the last new picture
+    let thrown: unknown;
+    try {
+      session.observe(false);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    expect(isPlainError(thrown)).toBe(false); // the step then reads "This test could not finish."
+    expect(t.seen.length).toBe(3);
+    checker.close();
+    checked.close();
+  });
+
+  it("goes on again when new pictures come before the video counts as stalled", async () => {
+    const { checker, checked } = await pair();
+    const t = tracker();
+    const counts = [5, 6, 6, 6, 7];
+    let reads = 0;
+    let clock = 0;
+    const session = remoteLiveSession({ call: checker, tracker: t, video: countingVideo(() => counts[reads++] ?? 7), now: () => clock });
+    const seen = [0, 100, 1000, 2000, 2900].map((ms) => ((clock = ms), session.observe(false) === null ? "none" : "frame"));
+    expect(seen).toEqual(["frame", "frame", "none", "none", "frame"]);
+    clock = 2900 + LIVE.stalledMs - 1;
+    expect(session.observe(false)).toBeNull();
+    checker.close();
+    checked.close();
+  });
+
+  it("reads every sample, as before, when the browser's count never moves or is missing", async () => {
+    const { checker, checked } = await pair();
+    let clock = 0;
+    const stuck = tracker();
+    const neverMoves = remoteLiveSession({ call: checker, tracker: stuck, video: countingVideo(() => 0), now: () => clock });
+    const noCount = tracker();
+    const missing = remoteLiveSession({ call: checker, tracker: noCount, video: {} as HTMLVideoElement, now: () => clock });
+    for (const ms of [0, 1000, 5000, 60_000]) {
+      clock = ms;
+      expect(neverMoves.observe(false)).not.toBeNull();
+      expect(missing.observe(false)).not.toBeNull();
+    }
+    expect([stuck.seen.length, noCount.seen.length]).toEqual([4, 4]);
+    checker.close();
+    checked.close();
+  });
+
+  it("a video that freezes during the head turn fails the move: the person is not blamed for not turning", async () => {
+    const { checker, checked } = await pair();
+    vi.useFakeTimers();
+    let move = "";
+    let count = 0;
+    let turnReads = 0;
+    // New pictures until the third sample of the head turn, then the same picture for good.
+    const video = countingVideo(() => ((move === liveWords.turn && ++turnReads > 3) || move === liveWords.hand ? count : ++count));
+    const session = remoteLiveSession({ call: checker, tracker: tracker(), video, show: (text) => (move = text === liveWords.again ? move : text) });
+    const running = runAgent({ kind: "live", consent: false, hasFace: true, sha256: null, runners: liveRunners(session) });
+    await vi.advanceTimersByTimeAsync(LIVE_TIME_BUDGET_MS + 1_000);
+    const report = await running;
+    expect(report.steps.map((s) => `${s.test}:${s.result.status}`)).toEqual(["live_look:done", "live_turn:failed", "live_hand:failed"]);
+    expect(report.steps[1]?.result.finding).toBe(failedFinding);
+    expect(report.answer).toBe("inconclusive");
+    expect(report.reason).toBe("Some tests could not finish, so there is not enough to go on.");
+    vi.useRealTimers();
+    checker.close();
+    checked.close();
   });
 
   it("runs a real live move: the look test's instruction reaches the other page", async () => {

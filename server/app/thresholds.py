@@ -2,6 +2,9 @@
 import math
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+# A whole request to /check/...: the file plus the form's own bytes. A bigger one is refused before it is read
+# (from its Content-Length, or as soon as this many bytes have come), so it never fills the temp folder.
+MAX_BODY_BYTES = MAX_UPLOAD_BYTES + 1024 * 1024
 MAX_VIDEO_SECONDS = 20
 VOICE_SCORE_SECONDS = 12      # score only the first 12 seconds (BUILD.md, voice test)
 VIDEO_FRAMES = 8
@@ -30,6 +33,11 @@ FACE_SIZE = 256
 FACE_MARGIN = 1.3
 # Tile grids to search when no face is found in the whole photo: 2x2, then 4x4, each overlapping by half.
 FACE_SEARCH_LEVELS = (2, 4)
+# A photo whose long side is more than this many times its short side (screenshots, panoramas) is searched in
+# square tiles instead, at these levels after the whole photo: 1 = squares the size of the short side.
+# The same rule as tiles() in engine/src/face/search.ts (FACE_SEARCH.squareFromAspect and longLevels).
+FACE_SEARCH_SQUARE_FROM = 2
+FACE_SEARCH_LONG_LEVELS = (1, 2, 4)
 # MediaPipe fails on an empty image and then on every later call, so nothing smaller than this goes to it.
 MIN_FACE_TILE = 32
 

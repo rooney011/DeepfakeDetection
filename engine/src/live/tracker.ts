@@ -107,7 +107,8 @@ export class LiveTracker {
     // so a covered face reads as covered, not as the hand gone.
     const target = this.lastFace;
     const handOverFace = withHands && target !== null && handCoversFace(this.hand.detectForVideo(video, t).landmarks, target);
-    return { t, face, yaw, handOverFace };
+    // The box is in this frame's pixels. The size goes with it, so a change of video size is not read as a jump.
+    return { t, face, yaw, handOverFace, videoWidth: w, videoHeight: h };
   }
 
   close(): void {

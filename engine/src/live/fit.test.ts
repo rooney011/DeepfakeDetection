@@ -81,6 +81,15 @@ describe("step rates", () => {
     expect(stepRate("live_look", [])).toBeNull();
   });
 
+  it("are missing for a hand seen in one frame only, or a face that never came back after the hand", () => {
+    const oneHandFrame = [...look(), { t: 1200, face: box(112), yaw: 0, handOverFace: true }, ...look().map((f) => ({ ...f, t: f.t + 1300 }))];
+    expect(stepRate("live_hand", oneHandFrame)).toBeNull();
+    const neverBack = hand(0, false).map((f, i) => (i > 19 ? { ...f, face: null, yaw: null } : f));
+    expect(stepRate("live_hand", neverBack)).toBeNull();
+    // The same move with the face back is counted.
+    expect(stepRate("live_hand", hand(0, false))).toBe(0);
+  });
+
   it("do not count frames from before the face first appeared", () => {
     const lateStart = [...Array.from({ length: 5 }, (_, i) => ({ t: i * 100, face: null, yaw: null, handOverFace: false })), ...look()];
     expect(stepRate("live_look", lateStart)).toBe(0);

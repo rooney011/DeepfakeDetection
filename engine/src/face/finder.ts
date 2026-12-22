@@ -56,7 +56,8 @@ export class FaceFinder {
 
   /**
    * Finds the faces in a photo. Small faces in big photos too: the photo is shrunk to at most 1280 pixels on
-   * its longest side, searched whole, and if no face shows, searched again in overlapping tiles.
+   * its longest side, searched whole, and if no face shows, searched again in overlapping tiles (square ones
+   * for a photo more than 2:1, such as a long screenshot).
    * The signal stops the search between two looks; find then throws.
    */
   async find(image: FaceImage, signal?: AbortSignal): Promise<FaceSearch> {
@@ -82,7 +83,7 @@ export class FaceFinder {
       return found.faceLandmarks.flatMap((points) => boxFromPoints(points, region) ?? []);
     };
 
-    const faces = (await searchFaces(w, h, detect, { signal })).map((b) => ({
+    const faces = (await searchFaces(w, h, detect, { signal, longLevels: FACE_SEARCH.browserLongLevels })).map((b) => ({
       x: b.x / scale, y: b.y / scale, w: b.w / scale, h: b.h / scale,
     }));
     return { hasFace: faces.length > 0, faces };

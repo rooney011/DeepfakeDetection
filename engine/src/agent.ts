@@ -33,7 +33,8 @@ export interface AgentInput {
   runners: Partial<Record<TestId, Runner>>;
   /**
    * Abort to stop the check, for example when the user hangs up. The test running now is stopped and recorded
-   * as not finished, no other test starts, and the report still comes back.
+   * as not finished, no other test starts, and the report still comes back. Abort with a PlainError, such as the
+   * call's reason for ending, and its sentence becomes the stopped test's finding.
    */
   signal?: AbortSignal;
   /** Called after each step is recorded, skipped ones included, with the likelihood after it. Errors are ignored. */
@@ -217,19 +218,20 @@ async function runOne(
       controller.abort(); // tell the runner to stop: no more frames, prompts or uploads
       return outcome === "timeout"
         ? { result: failed(test, now() - t0, timeoutFinding), timedOut: true }
-        : { result: failed(test, now() - t0, failedFinding), timedOut: false };
+        : { result: failed(test, now() - t0, plainFinding(stop?.reason)), timedOut: false };
     }
     if (!isValidResult(outcome)) return { result: failed(test, now() - t0, badResultFinding), timedOut: false };
     return { result: { ...outcome, id: test }, timedOut: false };
   } catch (error) {
-    // A PlainError carries a sentence meant for the user; anything else gets the fixed sentence.
-    const finding = isPlainError(error) && error.message.trim() !== "" ? error.message : failedFinding;
-    return { result: failed(test, now() - t0, finding), timedOut: false };
+    return { result: failed(test, now() - t0, plainFinding(error)), timedOut: false };
   } finally {
     clearTimeout(timer);
     if (onStop) stop?.removeEventListener("abort", onStop);
   }
 }
+
+/** A PlainError carries a sentence meant for the user; anything else gets the fixed sentence. */
+const plainFinding = (error: unknown): string => (isPlainError(error) && error.message.trim() !== "" ? error.message : failedFinding);
 
 /** Tells the page about a step. A page error must never break the check. */
 function notify(onStep: AgentInput["onStep"], step: Step): void {

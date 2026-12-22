@@ -233,6 +233,12 @@ export const FACE_SEARCH = {
   /** Square-tile levels for those long photos, after the whole image: 1 = squares the size of the short side. */
   longLevels: [1, 2, 4] as readonly number[],
   /**
+   * The browser's levels for long photos: level 4 dropped. On a 1080 x 9600 photo it took 5.8 to 7 s on this
+   * laptop's CPU and its tiny tiles found a face that was not there; without it, 1.0 to 2.4 s and no false face.
+   * The server keeps level 4, because it searches the full-size photo.
+   */
+  browserLongLevels: [1, 2] as readonly number[],
+  /**
    * A photo whose long side is more than this many times its short side (long chat screenshots) counts as
    * "may have a face" when no face is found, so it never gets "No sign" without the face-swap test.
    * Team decision, 22 Dec: the face search is less sure on such photos.

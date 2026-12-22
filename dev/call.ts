@@ -45,11 +45,19 @@ Object.assign(window, { dfd: debug });
 const localStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: true });
 local.srcObject = localStream;
 const call = joinCall({ serverUrl, code, localStream });
+/** The checked side: a check is running, so its instruction is on screen. */
+let checkRunning = false;
 call.onState((state) => ($("state").textContent = debug.state = state));
 void call.ended.then((error) => {
   debug.error = error?.message ?? null;
   $("state").textContent = `ended${error ? `: ${error.message}` : ""}`;
   localStream.getTracks().forEach((t) => t.stop());
+  // The checker hung up or the call dropped during a check: "check-ended" can never come now.
+  if (role === "join" && checkRunning) {
+    checkRunning = false;
+    $("check").textContent = "The check is over.";
+    $("say").textContent = "";
+  }
 });
 $("hangup").addEventListener("click", () => call.close());
 
@@ -65,8 +73,12 @@ call.remoteStream.then(
 if (role === "join") {
   onInstruction(call, (m) => {
     debug.received.push(m);
-    if (m.type === "check-started") $("check").textContent = "A check is running.";
+    if (m.type === "check-started") {
+      checkRunning = true;
+      $("check").textContent = "A check is running.";
+    }
     if (m.type === "check-ended") {
+      checkRunning = false;
       $("check").textContent = "The check is over.";
       $("say").textContent = "";
     }
@@ -74,7 +86,6 @@ if (role === "join") {
   });
 }
 
-let tracker: LiveTracker | null = null;
 const log: Record<string, Frame[]> = {};
 
 // The plain "Save frames" link, shown after a check that gave frames.
@@ -113,13 +124,15 @@ $("start").addEventListener("click", async () => {
   save.hidden = true;
   debug.saved = null;
   $("say").textContent = "Loading face tracking...";
-  tracker ??= await LiveTracker.create({
+  // A new tracker for each check, closed at its end: a tracker that failed once cannot be used again (tracker.ts).
+  const tracker = await LiveTracker.create({
     wasmBase: "/mediapipe/",
     faceModelUrl: "/live-models/face_landmarker.task",
     handModelUrl: "/live-models/hand_landmarker.task",
   });
   const stop = new AbortController();
-  void call.ended.then(() => stop.abort()); // the other person left: stop the check, keep the report
+  // The other person left: stop the check with the call's reason as the running move's finding, keep the report.
+  void call.ended.then((error) => stop.abort(error ?? undefined));
   const session = remoteLiveSession({
     call,
     tracker,
@@ -129,20 +142,25 @@ $("start").addEventListener("click", async () => {
   });
   session.start();
   $("steps").textContent = "";
-  const report = await runAgent({
-    kind: "live",
-    consent: false,
-    hasFace: true,
-    sha256: null,
-    runners: liveRunners(session),
-    signal: stop.signal,
-    onStep: (step, likelihood) => {
-      const line = `${step.test}: ${step.result.status}, ${step.result.finding} (likelihood ${likelihood.toFixed(2)})`;
-      debug.steps.push(line);
-      $("steps").textContent += `${line}\n`;
-    },
-  });
-  session.end();
+  let report: Report;
+  try {
+    report = await runAgent({
+      kind: "live",
+      consent: false,
+      hasFace: true,
+      sha256: null,
+      runners: liveRunners(session),
+      signal: stop.signal,
+      onStep: (step, likelihood) => {
+        const line = `${step.test}: ${step.result.status}, ${step.result.finding} (likelihood ${likelihood.toFixed(2)})`;
+        debug.steps.push(line);
+        $("steps").textContent += `${line}\n`;
+      },
+    });
+  } finally {
+    session.end();
+    tracker.close();
+  }
   debug.report = report;
   offerFrames();
   $("say").textContent = "Done.";

@@ -12,6 +12,7 @@ import {
   handCoversFace,
   handDone,
   handRate,
+  lookDone,
   restingYaw,
   turnDone,
 } from "./analyze";
@@ -50,6 +51,45 @@ describe("glitches", () => {
 
   it("counts nothing when no face is ever seen", () => {
     expect(glitches(frames(5, () => ({ face: null, yaw: null })))).toEqual({ frames: 0, lost: 0, jumps: 0, rate: 0 });
+  });
+});
+
+describe("glitches when the call changes its video size", () => {
+  // The same face, at the same place in the picture: 20% of the width, 40% in from the left, 30% down.
+  const share = { x: 0.4, y: 0.3, w: 0.2, h: 0.3 };
+  const sized = (w: number, h: number, dx = 0): Partial<Frame> => ({
+    face: { x: (share.x + dx) * w, y: share.y * h, w: share.w * w, h: share.h * h },
+    videoWidth: w,
+    videoHeight: h,
+  });
+  const steps: [number, number][] = [
+    [640, 480],
+    [480, 360],
+    [320, 240],
+  ];
+  const step = (i: number): [number, number] => steps[Math.floor(i / 3)] ?? [320, 240];
+
+  it("does not count a still face as jumping when the video gets smaller", () => {
+    const f = frames(9, (i) => sized(...step(i)));
+    expect(f.map((x) => x.face?.w)).toEqual([128, 128, 128, 96, 96, 96, 64, 64, 64]);
+    expect(glitches(f)).toEqual({ frames: 9, lost: 0, jumps: 0, rate: 0 });
+  });
+
+  it("still counts a face that really moves across a size change", () => {
+    // Half its width to the right just as the video drops from 640 x 480 to 480 x 360, then still.
+    const f = frames(6, (i) => (i < 3 ? sized(640, 480) : sized(480, 360, share.w / 2)));
+    expect(glitches(f).jumps).toBe(1);
+  });
+
+  it("uses the boxes as they are when a frame has no size, as before", () => {
+    const f = frames(9, (i) => {
+      const { face } = sized(...step(i));
+      return { face };
+    });
+    expect(glitches(f).jumps).toBe(2);
+    // One frame with a size and the next without: also as before.
+    const mixed = frames(2, (i) => (i === 0 ? sized(640, 480) : { face: sized(480, 360).face }));
+    expect(glitches(mixed).jumps).toBe(1);
   });
 });
 
@@ -97,6 +137,34 @@ describe("where the head rests", () => {
     expect(restingYaw(frames(4, (i) => (i === 0 ? { face: null, yaw: 80 } : i === 1 ? { yaw: null } : { yaw: 20 })))).toBe(20);
     expect(restingYaw(frames(3, () => ({ face: null, yaw: null })))).toBe(0);
     expect(restingYaw([])).toBe(0);
+  });
+
+  it("comes from the frames after the person settled, not while they were still looking away", () => {
+    expect([LIVE.lookFrames, LIVE.restFrames, LIVE.restSpreadDegrees]).toEqual([10, 5, 8]);
+    // Still looking 15 degrees to one side when the instruction appears, then facing the camera.
+    const look = frames(11, (i) => ({ yaw: i < 6 ? 15 : 0 }));
+    expect(lookDone(look.slice(0, 10))).toBe(false); // 10 faces, but the last 5 yaws are 15, 0, 0, 0, 0
+    expect(lookDone(look)).toBe(true); // 5 frames in a row read 0
+    expect(restingYaw(look)).toBe(0);
+    expect(restingYaw(look.slice(0, 10))).toBe(15); // before: the median of all
+  });
+
+  it("keeps a camera that is off to one side", () => {
+    const look = frames(10, (i) => ({ yaw: 12 + (i % 3) - 1 }));
+    expect(lookDone(look)).toBe(true);
+    expect(restingYaw(look)).toBe(12);
+  });
+
+  it("takes the last steady stretch when the head moved again later", () => {
+    // Steady at 0, then the head drifts off: the rest is still 0, and the look is not done while it moves.
+    const look = frames(12, (i) => ({ yaw: i < 7 ? 0 : (i - 6) * 10 }));
+    expect(restingYaw(look)).toBe(0);
+    expect(lookDone(look)).toBe(false);
+  });
+
+  it("lets the look end on enough faces alone when the tracker gives no yaw", () => {
+    expect(lookDone(frames(9, () => ({ yaw: null })))).toBe(false);
+    expect(lookDone(frames(10, () => ({ yaw: null })))).toBe(true);
   });
 });
 
@@ -190,11 +258,9 @@ describe("a face lost under the hand", () => {
 
   it("does not end the move until the face is seen clear of the hand", () => {
     expect(LIVE.handClearFrames).toBe(3);
-    for (const handWhenLost of [true, false]) {
-      const f = move(handWhenLost);
-      const doneAfter = f.map((_, i) => handDone(f.slice(0, i + 1)));
-      expect(doneAfter).toEqual([false, false, false, false, false, false, false, true]);
-    }
+    const f = move(true);
+    const doneAfter = f.map((_, i) => handDone(f.slice(0, i + 1)));
+    expect(doneAfter).toEqual([false, false, false, false, false, false, false, true]);
   });
 
   it("sees the face jump as the hand leaves", () => {
@@ -206,7 +272,71 @@ describe("a face lost under the hand", () => {
   it("is not done with no hand, or with the hand still on the face", () => {
     expect(handDone(frames(10))).toBe(false);
     expect(handDone(frames(10, (i) => ({ handOverFace: i >= 5 })))).toBe(false);
-    expect(handDone(frames(10, (i) => ({ handOverFace: i === 5 })))).toBe(true);
+    expect(handDone(frames(10, (i) => ({ handOverFace: i === 5 || i === 6 })))).toBe(true);
+  });
+
+  it("does not end the move when the hand was seen only in single frames apart", () => {
+    // The tracker missed the hand while the face was lost, so the hand shows in frames 1 and 4 only.
+    const f = move(false);
+    expect(f.map((_, i) => handDone(f.slice(0, i + 1))).some(Boolean)).toBe(false);
+    expect(analyzeHand(f).finding).toBe(liveWords.noHand);
+  });
+});
+
+describe("how long the hand must be over the face", () => {
+  const steady = (): Partial<Frame> => ({ face: box(100, 100) });
+  /** 12 frames with a face, then `middle`, then 3 clear frames. */
+  const pass = (middle: Partial<Frame>[]): Frame[] =>
+    [...Array.from({ length: 12 }, steady), ...middle, ...Array.from({ length: LIVE.handClearFrames }, steady)].map((f, i) => ({
+      t: i * 100,
+      yaw: 0,
+      handOverFace: false,
+      face: null,
+      ...f,
+    }));
+  const notUseful = (f: Frame[]) => {
+    expect(handDone(f)).toBe(false);
+    expect(handRate(f)).toBeNull();
+    const r = analyzeHand(f);
+    expect(r).toMatchObject({ sign: "not_useful", probability: null, finding: liveWords.noHand });
+  };
+
+  it("does not count a hand seen in one frame only", () => {
+    expect(LIVE.handCoverFrames).toBe(2);
+    notUseful(pass([{ ...steady(), handOverFace: true }]));
+  });
+
+  it("does not count two hand frames that are not in a row", () => {
+    notUseful(pass([{ ...steady(), handOverFace: true }, steady(), { ...steady(), handOverFace: true }]));
+  });
+
+  it("counts two hand frames in a row", () => {
+    const f = pass([
+      { ...steady(), handOverFace: true },
+      { ...steady(), handOverFace: true },
+    ]);
+    expect(handDone(f)).toBe(true);
+    expect(handRate(f)).toBe(0);
+    expect(analyzeHand(f)).toMatchObject({ sign: "none", finding: liveWords.steady });
+  });
+
+  it("compares the face where it comes back with where it was, however long it stayed lost", () => {
+    // Lost under the hand for frames 10 to 19, still lost for 3 frames after the hand left, then back 250 px away:
+    // more than its own width (200).
+    const f: Frame[] = frames(26, (i) =>
+      i < 10 ? {} : i < 20 ? { face: null, yaw: null, handOverFace: true } : i < 23 ? { face: null, yaw: null } : { face: box(350, 100) },
+    );
+    expect(handDone(f)).toBe(true);
+    // From frame 9 (just before the hand) to frame 23 (the face back): 15 frames, one jump.
+    expect(handRate(f)).toBeCloseTo(1 / 15, 12);
+    expect(analyzeHand(f).probability).toBeGreaterThan(glitchProbability(0));
+  });
+
+  it("gives nothing to judge when the face never comes back after the hand", () => {
+    const f: Frame[] = frames(200, (i) => (i < 10 ? {} : i < 20 ? { face: null, yaw: null, handOverFace: true } : { face: null, yaw: null }));
+    expect(f.map((_, i) => handDone(f.slice(0, i + 1))).some(Boolean)).toBe(false);
+    expect(handRate(f)).toBeNull();
+    expect(analyzeHand(f)).toMatchObject({ sign: "not_useful", probability: null, finding: liveWords.noHand });
   });
 });
 

@@ -148,9 +148,10 @@ class VoiceModel:
             return float(result["p_fake"]), float(result["seconds"])
 
 
-def find_faces(rgb: np.ndarray, detect, levels=t.FACE_SEARCH_LEVELS) -> list[np.ndarray]:
+def find_faces(rgb: np.ndarray, detect, levels=t.FACE_SEARCH_LEVELS, long_levels=t.FACE_SEARCH_LONG_LEVELS) -> list[np.ndarray]:
     """Faces in the whole image, or, if none, in overlapping tiles: MediaPipe only finds faces that fill
-    a good part of what it sees, so a small face in a big photo needs a closer look.
+    a good part of what it sees, so a small face in a big photo needs a closer look. A long photo (screenshot,
+    panorama) is searched at long_levels in square tiles instead, see tiles().
 
     detect(rgb) returns five-point landmarks for each face in that image. Tiles overlap by half,
     and a face found in two tiles is kept once. Nothing smaller than MIN_FACE_TILE on a side goes to detect.
@@ -161,23 +162,52 @@ def find_faces(rgb: np.ndarray, detect, levels=t.FACE_SEARCH_LEVELS) -> list[np.
     faces = detect(rgb)
     if faces:
         return faces
-    for n in levels:
-        tile_w, tile_h = 2 * w // (n + 1), 2 * h // (n + 1)
+    for n in long_levels if is_long(w, h) else levels:
         found: list[np.ndarray] = []
-        for i in range(n):
-            for j in range(n):
-                x0, y0 = i * w // (n + 1), j * h // (n + 1)
-                tile = rgb[y0 : y0 + tile_h, x0 : x0 + tile_w]
-                if min(tile.shape[:2]) < t.MIN_FACE_TILE:
-                    continue
-                for face in detect(np.ascontiguousarray(tile)):
-                    face = face + np.array([x0, y0], dtype=np.float32)
-                    eyes = np.linalg.norm(face[1] - face[0])
-                    if all(np.linalg.norm(face[2] - other[2]) > eyes for other in found):
-                        found.append(face)
+        for x0, y0, tile_w, tile_h in tiles(w, h, n):
+            tile = rgb[y0 : y0 + tile_h, x0 : x0 + tile_w]
+            if min(tile.shape[:2]) < t.MIN_FACE_TILE:
+                continue
+            for face in detect(np.ascontiguousarray(tile)):
+                face = face + np.array([x0, y0], dtype=np.float32)
+                eyes = np.linalg.norm(face[1] - face[0])
+                if all(np.linalg.norm(face[2] - other[2]) > eyes for other in found):
+                    found.append(face)
         if found:
             return found
     return []
+
+
+def is_long(w: int, h: int, square_from: float = t.FACE_SEARCH_SQUARE_FROM) -> bool:
+    """A long photo: its long side is more than square_from times its short side (exactly 2:1 is not long)."""
+    return max(w, h) > square_from * min(w, h)
+
+
+def tiles(w: int, h: int, n: int, min_tile: int = t.MIN_FACE_TILE, square_from: float = t.FACE_SEARCH_SQUARE_FROM) -> list[tuple[int, int, int, int]]:
+    """(x, y, width, height) of each region at level n of a w x h image. The same rule as tiles() in
+    engine/src/face/search.ts, so the phone and the server look at the same places.
+
+    Not long: an n x n grid of tiles that overlap by half, each 2w/(n+1) x 2h/(n+1), tile (i, j) at
+    (i*w/(n+1), j*h/(n+1)), i outer. Long: MediaPipe pads what it sees to a square, so a face in a thin strip would
+    be too small to find. The tiles are squares instead: side = 2*short/(n+1), step = max(1, side/2); on each axis
+    the starts are 0, step, 2*step, ... while below length - side, then length - side. x outer.
+    Either way, a level whose tiles would be under min_tile on a side has no tiles.
+    """
+    if is_long(w, h, square_from):
+        side = 2 * min(w, h) // (n + 1)
+        if side < max(1, min_tile):
+            return []
+        step = max(1, side // 2)
+        return [(x, y, side, side) for x in _starts(w, side, step) for y in _starts(h, side, step)]
+    tile_w, tile_h = 2 * w // (n + 1), 2 * h // (n + 1)
+    if min(tile_w, tile_h) < min_tile:
+        return []
+    return [(i * w // (n + 1), j * h // (n + 1), tile_w, tile_h) for i in range(n) for j in range(n)]
+
+
+def _starts(length: int, side: int, step: int) -> list[int]:
+    """Where square tiles start on an axis: every step while below length - side, then length - side."""
+    return [*range(0, length - side, step), length - side]
 
 
 # Reference points for the 5 landmarks (eyes, nose tip, mouth corners), from GenD's detector.py (MIT licence).

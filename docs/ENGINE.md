@@ -285,7 +285,10 @@ Both need the model server. Ask for consent first, every time, and pass on exact
 // Voice notes and videos are checked on the model server, and only with consent.
 import { PlainError, runAgent, serverHealth, serverRunners, sha256Hex, videoRunners, type Report } from "@dfd/engine";
 
-/** The server's upload limit (server/app/thresholds.py). The server refuses a bigger file only after the upload. */
+/**
+ * The server's upload limit (server/app/thresholds.py). serverRunners and videoRunners already refuse a bigger
+ * file before sending it, and the server refuses one before reading it. Checking here only saves hashing the file.
+ */
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 /** The server's own sentence for it. It has Telugu and Hindi entries, so show it with translate(). */
 const TOO_BIG = "The file is larger than 25 MB.";
@@ -328,7 +331,9 @@ export async function checkVideo(
 ```
 
 What the server does:
-- Uploads can be up to 25 MB.
+- Uploads can be up to 25 MB. A bigger one is refused before the server reads it, and `serverRunners` and `videoRunners` refuse it before sending, with "The file is larger than 25 MB."
+- The face test reads only JPEG, PNG, WEBP, GIF, BMP and AVIF photos. Others, such as TIFF and HEIC, get "Could not read this image."
+- Stopping a check (the `signal`) also cancels an upload that is still going.
 - A photo for the face test can have at most 60 million pixels. A bigger one is refused with "This photo is too large. Please send a smaller copy."
 - Videos must be 20 seconds or less. The server reads the length from the file's header, and refuses a video whose header gives none with "Could not read this video."
 - Voice clips must be 2 to 60 seconds, and only the first 12 seconds are scored. A clip that is too short, too long or silent is not an error: the voice step finishes with no usable sign and says why, for example "This clip is 75.0 s long. Please upload a clip between 2 and 60 seconds."
@@ -455,7 +460,9 @@ export interface LiveCheckOptions {
 export async function runLiveCheck({ call, video, show, onStep, signal, lang = "en" }: LiveCheckOptions): Promise<Report> {
   const stop = new AbortController();
   const stopCheck = () => stop.abort();
-  void call.ended.then(stopCheck); // the other person left or the call dropped: stop, and still give a report
+  // The other person left or the call dropped: stop, and still give a report. Passing the call's reason makes it the
+  // running move's finding, such as "The other person left the call."
+  void call.ended.then((error) => stop.abort(error ?? undefined));
   if (signal?.aborted) stopCheck();
   else signal?.addEventListener("abort", stopCheck, { once: true });
 
@@ -505,8 +512,8 @@ export function hangUp(call: Call, ownCamera: MediaStream, video: HTMLVideoEleme
 
 - `remoteLiveSession` gives `liveRunners` what it needs: `observe` watches the received video, and `instruct` shows the sentence on this screen (`show`) and sends it to the other page. It also takes `onFrames`, which gets numbers only, never images. `onFrames` is only for recording our own team's sessions to fit the limits, as the dev pages do. Leave it out of the product.
 - `session.start()` and `session.end()` each send one message, at most once. The first instruction sends `start` too, and nothing is sent after `end`.
-- The `<video>` must be playing for the tracker to see new frames. The dev page uses `autoplay playsinline muted`. Browsers may refuse to start a video with sound by itself until the user taps the page.
-- `dev/live.ts` runs the same moves on this laptop's own camera, with a `LiveSession` it writes itself (`observe`, `instruct` and the optional `onFrames`). That is for testing only.
+- The `<video>` must be playing for the tracker to see new frames. The dev page uses `autoplay playsinline muted`. Browsers may refuse to start a video with sound by itself until the user taps the page. A paused video shows no new pictures, so the move fails after 3 seconds (see "Moves and timing").
+- `dev/live.ts` runs the same moves on this laptop's own camera, with a `LiveSession` it writes itself (`observe`, `instruct` and the optional `onFrames`). That is for testing only. `observe` may return `null` when there is nothing new to see: that moment is skipped. A session that always returns a frame works as before.
 
 ### The other person's page
 
@@ -550,6 +557,8 @@ export function joinAsChecked(o: JoinPageOptions): Call {
   void call.ended.then((error) => {
     stopListening();
     o.ownCamera.getTracks().forEach((track) => track.stop()); // the call is over: stop this phone's camera
+    // No "check-ended" can come once the call is over, so take the running check and its instruction off the screen.
+    o.onCheckRunning(false);
     o.onEnded(error ? translate(error.message, o.lang) : null);
   });
   return call; // call.close() hangs up; call.remoteStream is the checker's video, if you want to show it
@@ -613,12 +622,15 @@ Why a call ends. Each one is a `PlainError` (`callWords` in the engine) with Tel
 - If a move is still running when the time is up, its step says "This test took too long and was stopped." The move stops then: nothing calls `observe`, `instruct` or `onFrames` after that.
 - `runAgent` returns the report only at the end. To show the likelihood after each move (CLAUDE.md section 4), pass `onStep`, as the example does. The final report is still the answer.
 - Call `liveRunners` once per check, and pass its three runners together, as the example does. The head turn is measured from where the head rested during the look move, and those three runners keep that between them. So a camera off to one side does not make the person repeat a real turn, and a head held at an angle does not pass without turning.
-- The hand move ends only when the face has been seen clear of the hand for 3 frames in a row (`thresholds.LIVE.handClearFrames`). A face that vanishes under the hand does not end it.
+- The look move ends once 10 frames show a face (`thresholds.LIVE.lookFrames`) and the head has settled: the last 5 head angles agree to within 8 degrees (`LIVE.restFrames`, `LIVE.restSpreadDegrees`). The head turn is measured from that settled angle, so a person still looking away when the instruction appears is not asked to repeat a real turn.
+- The hand counts only when it is over the face in at least 2 frames in a row (`thresholds.LIVE.handCoverFrames`). The hand move ends only when the face has then been seen clear of the hand for 3 frames in a row (`LIVE.handClearFrames`). A face that vanishes under the hand does not end it. Where the face comes back is compared with where it was before the hand, however long it stayed hidden. If it never comes back, the step says "We did not see a hand pass across the face."
+- `remoteLiveSession` reads a picture only once. When the other person's video has shown nothing new since the last look, that moment is skipped. If nothing new comes for 3 seconds (`thresholds.LIVE.stalledMs`), for example because their network stalled or their camera froze, the move fails with "This test could not finish.", and the report says to check the connection. The person is not blamed for a move the video never showed. This uses the video's `getVideoPlaybackQuality()`. In a browser that does not update it, every look is read, as before.
+- A call makes its video smaller or larger as the connection changes. The tracker stores the video's size with each frame, so a face that held still is not counted as jumping when the size changes.
 
 ### Hanging up
 
 - `runLiveCheck` in the example stops by itself when the call ends, because it aborts the check when `call.ended` settles. Also abort the `signal` you pass when the user leaves the page.
-- The move running then stops at once and fails. Its finding is "This test could not finish." or the call's own sentence, such as "The other person left the call.". No other move starts, and nothing calls `observe`, `instruct` or `onFrames` again. `runLiveCheck` still returns a report: Inconclusive, usually with "Some tests could not finish, so there is not enough to go on.", unless the evidence had already confirmed a fake.
+- The move running then stops at once and fails. Its finding is the call's own sentence, such as "The other person left the call.", because `runLiveCheck` passes the reason from `call.ended` to `stop.abort`. `runAgent` keeps the reason as the finding only when it is a `PlainError`. A stop with no reason, such as the page's own `signal`, gives "This test could not finish.". No other move starts, and nothing calls `observe`, `instruct` or `onFrames` again. `runLiveCheck` still returns a report: Inconclusive, usually with "Some tests could not finish, so there is not enough to go on.", unless the evidence had already confirmed a fake.
 - Each phone stops its own camera when the call ends. Both examples do it in `call.ended`, and `hangUp` does it at once. In React, call `hangUp` (or `call.close()` on the other person's page) from the effect's cleanup too, after aborting the check's signal.
 
 ### Results

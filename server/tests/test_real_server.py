@@ -121,3 +121,17 @@ def test_photo_is_decoded_off_the_event_loop(running, monkeypatch):
         assert future.result().status_code == 200
     assert health.status_code == 200
     assert took < 0.25, f"/health took {took:.2f} s while a photo was being decoded"
+
+
+def test_a_large_upload_is_refused_before_it_is_sent(running):
+    """Content-Length over the limit: the 413 comes at once, so nothing of the body is read or written to disk."""
+    with socket.create_connection(("127.0.0.1", running["port"]), timeout=5) as s:
+        s.sendall(
+            b"POST /check/face HTTP/1.1\r\nHost: x\r\nOrigin: https://web.example\r\n"
+            b"Content-Type: multipart/form-data; boundary=x\r\nContent-Length: 41943040\r\n\r\n"
+        )
+        answer = s.recv(4096).decode()  # no body was sent: without the limit this would wait for it
+    head, _, body = answer.partition("\r\n\r\n")
+    assert head.startswith("HTTP/1.1 413")
+    assert "access-control-allow-origin: *" in head.lower()
+    assert body == '{"detail":"The file is larger than 25 MB."}'

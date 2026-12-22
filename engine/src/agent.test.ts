@@ -472,6 +472,36 @@ describe("agent can be stopped", () => {
     expect(report.reason).toBe("Some tests could not finish, so there is not enough to go on.");
   });
 
+  it("keeps the stop's own sentence as the stopped test's finding when it is a PlainError", async () => {
+    const left = "The other person left the call.";
+    const stopWith = async (reason: unknown[]) => {
+      const hangUp = new AbortController();
+      return runAgent(
+        input({
+          kind: "live",
+          signal: hangUp.signal,
+          runners: {
+            live_look: runner(result("live_look", 0.1)),
+            live_turn: () => {
+              setTimeout(() => hangUp.abort(...reason), 5);
+              return new Promise<TestResult>(() => {});
+            },
+          },
+        }),
+      );
+    };
+    const plain = await stopWith([new PlainError(left)]);
+    expect(plain.steps[1]?.result).toMatchObject({ status: "failed", finding: left });
+    for (const reason of [[], [new Error("call ended")], [new PlainError("  ")]]) {
+      const other = await stopWith(reason);
+      expect(other.steps[1]?.result).toMatchObject({ status: "failed", finding: failedFinding });
+      // The answer and its reason do not depend on why the check stopped.
+      expect([other.answer, other.reason, other.nextStep]).toEqual([plain.answer, plain.reason, plain.nextStep]);
+    }
+    expect(plain.answer).toBe("inconclusive");
+    expect(plain.reason).toBe("Some tests could not finish, so there is not enough to go on.");
+  });
+
   it("runs nothing when the check was stopped before it began", async () => {
     const hangUp = new AbortController();
     hangUp.abort();

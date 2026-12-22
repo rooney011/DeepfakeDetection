@@ -3,6 +3,7 @@ import type { TestResult } from "@dfd/contract";
 import { describe, expect, it, vi } from "vitest";
 import { runAgent } from "../agent";
 import { PlainError } from "../errors";
+import { UPLOAD } from "../thresholds";
 import { remoteWords, serverHealth, serverRunners, toTestResult, videoRunners } from "./client";
 
 const BASE = "https://example.trycloudflare.com/";
@@ -264,6 +265,132 @@ describe("errors", () => {
     const f = fakeFetch(json(result()));
     await expect(serverRunners({ baseUrl: "  ", file, consent: true, fetch: f.fetch }).voice()).rejects.toThrow(remoteWords.noAddress);
     expect(f.fn).not.toHaveBeenCalled();
+  });
+});
+
+describe("file size", () => {
+  const TOO_LARGE = "The file is larger than 25 MB."; // the server's own sentence, already translated
+  const big = new Blob([new Uint8Array(26 * 1024 * 1024)]);
+
+  it("refuses a file over 25 MB before sending it, with the server's sentence", async () => {
+    const f = fakeFetch(json(result()));
+    const options = { baseUrl: BASE, file: big, consent: true, fetch: f.fetch };
+    const photoAndVoice = serverRunners(options);
+    const video = videoRunners(options);
+    for (const run of [photoAndVoice.face_swap, photoAndVoice.voice, video.face_swap, video.voice]) {
+      await expect(run()).rejects.toThrow(new PlainError(TOO_LARGE));
+    }
+    expect(f.fn).not.toHaveBeenCalled();
+  });
+
+  it("sends a file of exactly 25 MB", async () => {
+    const f = fakeFetch(json(result()));
+    const exact = new Blob([new Uint8Array(UPLOAD.maxBytes)]);
+    await serverRunners({ baseUrl: BASE, file: exact, consent: true, fetch: f.fetch }).voice();
+    expect(f.fn).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives the agent's failed step the sentence as its finding", async () => {
+    const f = fakeFetch(json(result()));
+    const report = await runAgent({
+      kind: "voice", consent: true, hasFace: false, sha256: null,
+      runners: serverRunners({ baseUrl: BASE, file: big, consent: true, fetch: f.fetch }),
+    });
+    expect(report.steps.find((s) => s.test === "voice")?.result).toMatchObject({ status: "failed", finding: TOO_LARGE });
+    expect(f.fn).not.toHaveBeenCalled();
+  });
+});
+
+describe("stop", () => {
+  /** A fetch that never answers, and fails once its signal is aborted, like the browser's. */
+  function hangingFetch() {
+    const signals: AbortSignal[] = [];
+    const fn = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+      const signal = init?.signal ?? undefined;
+      if (signal) signals.push(signal);
+      return new Promise<Response>((_, reject) => signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
+    });
+    return { fetch: fn as unknown as typeof fetch, fn, signals };
+  }
+
+  it("cancels the upload when the runner's signal is aborted", async () => {
+    for (const test of ["face_swap", "voice"] as const) {
+      const f = hangingFetch();
+      const stop = new AbortController();
+      const run = serverRunners({ baseUrl: BASE, file, consent: true, fetch: f.fetch })[test](stop.signal);
+      await vi.waitFor(() => expect(f.fn).toHaveBeenCalledTimes(1));
+      expect(f.signals[0]!.aborted).toBe(false);
+      const reason = new Error("stopped");
+      stop.abort(reason);
+      await expect(run).rejects.toBe(reason);
+      expect(f.signals[0]!.aborted).toBe(true);
+    }
+  });
+
+  it("sends nothing when the signal is aborted before the start", async () => {
+    const f = hangingFetch();
+    const stop = new AbortController();
+    stop.abort();
+    const options = { baseUrl: BASE, file, consent: true, fetch: f.fetch };
+    const photoAndVoice = serverRunners(options);
+    const video = videoRunners(options);
+    for (const run of [photoAndVoice.face_swap, photoAndVoice.voice, video.face_swap, video.voice]) {
+      await expect(run(stop.signal)).rejects.toBe(stop.signal.reason);
+    }
+    expect(f.fn).not.toHaveBeenCalled();
+  });
+
+  it("cancels the upload when the user presses Stop during the agent's face test", async () => {
+    const f = hangingFetch();
+    const stop = new AbortController();
+    const running = runAgent({
+      kind: "photo", consent: true, hasFace: true, sha256: null, signal: stop.signal,
+      runners: serverRunners({ baseUrl: BASE, file, consent: true, fetch: f.fetch }),
+    });
+    await vi.waitFor(() => expect(f.fn).toHaveBeenCalledTimes(1));
+    stop.abort();
+    const report = await running;
+    expect(report.steps.find((s) => s.test === "face_swap")?.result.status).toBe("failed");
+    expect(f.signals[0]!.aborted).toBe(true);
+  });
+
+  it("stops listening once the answer is in", async () => {
+    const stop = new AbortController();
+    const listening = vi.spyOn(stop.signal, "removeEventListener");
+    await serverRunners({ baseUrl: BASE, file, consent: true, fetch: fakeFetch(json(result())).fetch }).voice(stop.signal);
+    expect(listening).toHaveBeenCalledWith("abort", expect.any(Function));
+  });
+
+  it("cancels a video's shared request when either test is stopped, and sends a new one next time", async () => {
+    const face = result({ id: "face_swap", probability: 0.4, sign: "none" });
+    const voice = result({ id: "voice", probability: 0.95, sign: "strong_fake" });
+    const hang = hangingFetch();
+    let call = 0;
+    const fn = vi.fn((input: RequestInfo | URL, init?: RequestInit) => (++call === 1 ? hang.fetch(input, init) : Promise.resolve(json([face, voice]))));
+    const runners = videoRunners({ baseUrl: BASE, file, consent: true, fetch: fn as unknown as typeof fetch });
+    const stop = new AbortController();
+    const first = runners.face_swap(stop.signal);
+    await vi.waitFor(() => expect(fn).toHaveBeenCalledTimes(1));
+    stop.abort();
+    await expect(first).rejects.toBe(stop.signal.reason);
+    expect(hang.signals[0]!.aborted).toBe(true);
+    // The other test had not taken the cancelled request yet: it still gets a new one, not the cancelled answer.
+    expect(await runners.voice()).toEqual(voice);
+    expect(await runners.face_swap()).toEqual(face);
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a video's good answer when a test is stopped after it came", async () => {
+    const face = result({ id: "face_swap", probability: 0.4, sign: "none" });
+    const voice = result({ id: "voice", probability: 0.95, sign: "strong_fake" });
+    const f = fakeFetch(json([face, voice]));
+    const runners = videoRunners({ baseUrl: BASE, file, consent: true, fetch: f.fetch });
+    const stop = new AbortController();
+    expect(await runners.face_swap(stop.signal)).toEqual(face);
+    stop.abort();
+    expect(await runners.voice()).toEqual(voice);
+    expect(await runners.face_swap()).toEqual(face);
+    expect(f.calls).toHaveLength(1);
   });
 });
 

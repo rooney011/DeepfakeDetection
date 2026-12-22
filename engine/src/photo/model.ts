@@ -3,10 +3,20 @@
 import type { WorkerReply, WorkerRequest } from "./worker";
 
 export interface PhotoModelOptions {
-  /** Where the page serves models/photo_model_int8.onnx. */
+  /** Where the page serves models/photo_model_int8.onnx. A path relative to the page works too. */
   modelUrl: string;
-  /** Where the page serves onnxruntime-web's .wasm and .mjs files, ending in "/". */
+  /** Where the page serves onnxruntime-web's .wasm and .mjs files, ending in "/". Relative to the page or not. */
   wasmPaths?: string;
+}
+
+/**
+ * An address the page gave, made full against the page's own address. The worker fetches the model, and its own
+ * script lives elsewhere (under /_next/static/ in a Next.js build), so a relative address would otherwise point
+ * there. Full addresses are kept, and a folder's trailing "/" too. With no page address (outside a browser), the
+ * address is returned as it is.
+ */
+export function pageAddress(url: string, page: string | undefined = globalThis.location?.href): string {
+  return page === undefined ? url : new URL(url, page).href;
 }
 
 const NOT_LOADED = "The photo model is not loaded.";
@@ -45,7 +55,11 @@ export class PhotoModel {
         else if (data.type === "error") fail(new Error(data.message));
       };
       worker.onerror = (e) => fail(new Error(e.message || "The photo model could not start."));
-      const request: WorkerRequest = { type: "load", modelUrl: options.modelUrl, wasmPaths: options.wasmPaths };
+      const request: WorkerRequest = {
+        type: "load",
+        modelUrl: pageAddress(options.modelUrl),
+        wasmPaths: options.wasmPaths ? pageAddress(options.wasmPaths) : options.wasmPaths,
+      };
       worker.postMessage(request);
     });
   }

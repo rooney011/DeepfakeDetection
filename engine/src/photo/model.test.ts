@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PhotoModel } from "./model";
+import { PhotoModel, pageAddress } from "./model";
 import type { WorkerReply, WorkerRequest } from "./worker";
 
 /** Stands in for the browser's Worker: records what the page sends and lets the test answer. */
@@ -46,7 +46,43 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+describe("pageAddress", () => {
+  const page = "https://x.test/app/photo";
+
+  it("makes a path relative to the page full, so the worker fetches the same file", () => {
+    expect(pageAddress("models/photo_model_int8.onnx", page)).toBe("https://x.test/app/models/photo_model_int8.onnx");
+    expect(pageAddress("./models/photo_model_int8.onnx", page)).toBe("https://x.test/app/models/photo_model_int8.onnx");
+    expect(pageAddress("../models/photo_model_int8.onnx", page)).toBe("https://x.test/models/photo_model_int8.onnx");
+  });
+
+  it("keeps absolute paths and full addresses pointing where they did", () => {
+    expect(pageAddress("/models/photo_model_int8.onnx", page)).toBe("https://x.test/models/photo_model_int8.onnx");
+    expect(pageAddress("https://cdn.test/m/photo_model_int8.onnx", page)).toBe("https://cdn.test/m/photo_model_int8.onnx");
+  });
+
+  it("keeps a folder's trailing '/'", () => {
+    expect(pageAddress("ort/", page)).toBe("https://x.test/app/ort/");
+    expect(pageAddress("/ort/", page)).toBe("https://x.test/ort/");
+  });
+
+  it("leaves the address alone outside a browser", () => {
+    expect(pageAddress("models/photo_model_int8.onnx", undefined)).toBe("models/photo_model_int8.onnx");
+  });
+});
+
 describe("PhotoModel", () => {
+  it("sends the worker full addresses, resolved against the page", async () => {
+    vi.stubGlobal("location", { href: "https://x.test/app/photo" });
+    void PhotoModel.load({ modelUrl: "models/photo_model_int8.onnx", wasmPaths: "ort/" });
+    expect(FakeWorker.made.at(-1)!.posted[0]).toEqual({
+      type: "load",
+      modelUrl: "https://x.test/app/models/photo_model_int8.onnx",
+      wasmPaths: "https://x.test/app/ort/",
+    });
+    void PhotoModel.load({ modelUrl: "/models/photo_model_int8.onnx" });
+    expect(FakeWorker.made.at(-1)!.posted[0]).toEqual({ type: "load", modelUrl: "https://x.test/models/photo_model_int8.onnx", wasmPaths: undefined });
+  });
+
   it("loads, then scores through the worker", async () => {
     const { model, worker } = await loaded();
     expect(worker.posted[0]).toEqual({ type: "load", ...options });

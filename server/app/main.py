@@ -2,7 +2,8 @@
 
 Rules: media only with consent=true; nothing is kept (files are read into memory, and whatever must go to disk goes
 into a private temp folder that is deleted on stop and swept at every start, even after a crash); phone numbers and
-media are never logged; one heavy job at a time.
+media are never logged; one heavy job at a time, photo decoding included; an upload over MAX_BODY_BYTES is refused
+before it is read; only common picture formats are opened.
 
     uvicorn app.main:app --port 8000 --timeout-graceful-shutdown 5       (from the server folder)
 """
@@ -23,6 +24,9 @@ import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from PIL import EpsImagePlugin
+from starlette.datastructures import Headers
 
 from . import thresholds as t
 from .schemas import TestResult
@@ -37,6 +41,11 @@ FACE_WORDS = {
     "weak_fake": "The face-swap test found some signs of a swapped face. This test is still being tuned.",
     "none": "The face-swap test found no sign of a swapped face.",
 }
+# The picture formats a phone or a browser sends. Anything else is refused before Pillow decodes it: EPS would run
+# Ghostscript on the upload, and ICO and ICNS decode their pictures inside Image.open, before the size check.
+IMAGE_FORMATS = ("JPEG", "PNG", "WEBP", "GIF", "BMP", "AVIF")
+# Second guard: Pillow never starts Ghostscript, even if EPS were allowed again.
+EpsImagePlugin.gs_binary = False
 PEER_JOINED = '{"type":"peer-joined"}'
 PEER_LEFT = '{"type":"peer-left"}'
 SYSTEM_TEMP = tempfile.gettempdir()
@@ -57,6 +66,7 @@ def create_app(models: dict | None = None) -> FastAPI:
             work.close()
 
     app = FastAPI(title="DeepfakeDetection model server", lifespan=lifespan)
+    app.add_middleware(UploadLimit)  # added first, so CORS stays outside it and the browser can read its 413
     app.add_middleware(
         CORSMiddleware,
         allow_origins=os.environ.get("DFD_ALLOWED_ORIGINS", "*").split(","),
@@ -93,7 +103,7 @@ def create_app(models: dict | None = None) -> FastAPI:
         data = await file.read(t.MAX_UPLOAD_BYTES + 1)
         await file.close()
         if len(data) > t.MAX_UPLOAD_BYTES:
-            raise HTTPException(413, "The file is larger than 25 MB.")
+            raise too_large()
         if not data:
             raise HTTPException(400, "The file is empty.")
         return data
@@ -116,7 +126,10 @@ def create_app(models: dict | None = None) -> FastAPI:
     def face_result(images: list[np.ndarray], what: str) -> TestResult:
         t0 = time.perf_counter()
         face = model("face")
-        scores = [p for p in (run_job(face.p_fake, rgb) for rgb in images) if p is not None]
+        return face_answer([run_job(face.p_fake, rgb) for rgb in images], what, t0)
+
+    def face_answer(found: list[float | None], what: str, t0: float) -> TestResult:
+        scores = [p for p in found if p is not None]
         if not scores:
             return TestResult(id="face_swap", sign="not_useful", finding=f"No face was found in this {what}.", ms=ms_since(t0))
         probability = t.face_probability(float(np.mean(scores)))
@@ -136,8 +149,12 @@ def create_app(models: dict | None = None) -> FastAPI:
     @app.post("/check/face", response_model=TestResult)
     async def check_face(file: UploadFile = File(...), consent: str = Form("false")):
         data = await read_upload(file, consent)
-        rgb = await run_in_threadpool(decode_image, data)
-        return await run_in_threadpool(face_result, [rgb], "photo")
+        face = model("face")  # before decoding: no work for a test that is not ready
+        t0 = time.perf_counter()
+        # Decoded under the job lock, in the same job as the test (the lock cannot be taken twice): one photo is
+        # decoded at a time, and no decoded photo waits in memory for its turn.
+        p_fake = await run_in_threadpool(run_job, lambda: face.p_fake(decode_image(data)))
+        return face_answer([p_fake], "photo", t0)
 
     @app.post("/check/video", response_model=list[TestResult])
     async def check_video(file: UploadFile = File(...), consent: str = Form("false")):
@@ -200,6 +217,44 @@ def create_app(models: dict | None = None) -> FastAPI:
 
 def ms_since(t0: float) -> int:
     return int((time.perf_counter() - t0) * 1000)
+
+
+def too_large() -> HTTPException:
+    return HTTPException(413, "The file is larger than 25 MB.")
+
+
+class UploadLimit:
+    """Refuses a request to /check/... of more than MAX_BODY_BYTES before the form is parsed. Without it the whole
+    upload, of any size and with or without consent, would be written to the temp folder (in memory) first.
+
+    A Content-Length over the limit is answered at once, without reading the body. A body without one (sent in
+    chunks) is counted as it comes and stopped once it passes the limit; FastAPI passes the HTTPException on.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not scope["path"].startswith("/check/"):
+            await self.app(scope, receive, send)
+            return
+        length = Headers(scope=scope).get("content-length", "").strip()
+        if length.isdigit() and int(length) > t.MAX_BODY_BYTES:
+            error = too_large()
+            await JSONResponse({"detail": error.detail}, status_code=error.status_code)(scope, receive, send)
+            return
+        received = 0
+
+        async def counted():
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > t.MAX_BODY_BYTES:
+                    raise too_large()
+            return message
+
+        await self.app(scope, counted, send)
 
 
 class PrivateTemp:
@@ -273,14 +328,15 @@ def stop_on_hang_up():
 
 
 def decode_image(data: bytes) -> np.ndarray:
-    """Image bytes to RGB with EXIF rotation, in memory. A photo of more than MAX_IMAGE_PIXELS is refused from its
-    header, before any pixel is decoded: a small file can hold a huge picture."""
+    """Image bytes to RGB with EXIF rotation, in memory. Only IMAGE_FORMATS are read. A photo of more than
+    MAX_IMAGE_PIXELS is refused from its header, before any pixel is decoded: a small file can hold a huge picture."""
     import io
 
     from PIL import Image, ImageOps
 
+    Image.init()  # registers every format, so the list below only depends on what this Pillow can read
     try:
-        image = Image.open(io.BytesIO(data))
+        image = Image.open(io.BytesIO(data), formats=[f for f in IMAGE_FORMATS if f in Image.OPEN])
     except Image.DecompressionBombError as error:
         raise HTTPException(400, "This photo is too large. Please send a smaller copy.") from error
     except Exception as error:  # noqa: BLE001

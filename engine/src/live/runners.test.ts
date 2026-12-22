@@ -32,6 +32,25 @@ describe("collect", () => {
     expect(frames.length).toBe(200);
   });
 
+  it("skips a moment with nothing new to see: it is not a frame, and does not end the move", async () => {
+    const c = clock();
+    let n = 0;
+    const done = vi.fn((f: Frame[]) => f.length >= 3);
+    // Frames, then two samples with nothing new, then frames again.
+    const frames = await collect({ observe: () => ([2, 3].includes(n++) ? null : frame({ t: n })), done, instruct: () => undefined, first: liveWords.look, ...c });
+    expect(frames.map((f) => f.t)).toEqual([1, 2, 5]);
+    expect(done).toHaveBeenCalledTimes(3);
+    expect(c.now()).toBe(400); // the skipped samples still wait their turn
+  });
+
+  it("asks once more and gives up when there is never anything new to see", async () => {
+    const said: string[] = [];
+    const c = clock();
+    const frames = await collect({ observe: () => null, done: () => true, instruct: (s) => said.push(s), first: liveWords.turn, ...c });
+    expect(frames).toEqual([]);
+    expect(said).toEqual([liveWords.turn, liveWords.again]);
+  });
+
   it("keeps watching while the face is lost under the hand, until it is seen clear again", async () => {
     const box = (x: number) => ({ x, y: 100, w: 100, h: 120 });
     const script: Partial<Frame>[] = [
@@ -132,13 +151,16 @@ describe("when a move is done", () => {
     expect(turnDone([frame({ yaw: 35 }), frame({ yaw: 5 })])).toBe(true);
   });
 
-  it("hand: covered the face, then the face was seen clear of it for a few frames in a row", () => {
+  it("hand: covered the face for a few frames, then the face was seen clear of it for a few frames in a row", () => {
     const clear = Array.from({ length: LIVE.handClearFrames }, () => frame());
-    expect(handDone([frame({ handOverFace: true })])).toBe(false);
-    expect(handDone([frame({ handOverFace: true }), ...clear.slice(1)])).toBe(false);
-    expect(handDone([frame({ handOverFace: true }), ...clear])).toBe(true);
+    const covered = Array.from({ length: LIVE.handCoverFrames }, () => frame({ handOverFace: true }));
+    expect(handDone(covered)).toBe(false);
+    expect(handDone([...covered, ...clear.slice(1)])).toBe(false);
+    expect(handDone([...covered, ...clear])).toBe(true);
+    // One hand frame is not a hand passing across the face.
+    expect(handDone([frame({ handOverFace: true }), ...clear])).toBe(false);
     // A face lost under the hand is not the hand gone.
-    expect(handDone([frame({ handOverFace: true }), ...clear.slice(1), frame({ face: null, yaw: null })])).toBe(false);
+    expect(handDone([...covered, ...clear.slice(1), frame({ face: null, yaw: null })])).toBe(false);
   });
 });
 
@@ -209,6 +231,21 @@ describe("live runners", () => {
     expect(turn.finding).toBe(liveWords.didNotTurn);
   });
 
+  it("measure the turn from where the head settled, not from where it was when the look began", async () => {
+    // Still looking 15 degrees to one side when the instruction appears, facing the camera 6 frames later.
+    // Then a real 40-degree turn to that same side, and back.
+    const yaws = [0, 10, 20, 30, 40, 30, 20, 10, 0];
+    const c = call({ [liveWords.look]: (i) => ({ yaw: i < 6 ? 15 : 0 }), [liveWords.turn]: (i) => ({ yaw: yaws[i] ?? 0 }) });
+    const runners = liveRunners(c.session);
+    expect((await finish(runners.live_look())).sign).toBe("none");
+    expect(c.saved.live_look?.length).toBe(11); // waited for 5 frames in a row facing the camera
+    const turn = await finish(runners.live_turn());
+    expect(turn).toMatchObject({ sign: "none", finding: liveWords.steady });
+    // The turn ended when the head came back, without asking again.
+    expect(c.said).toEqual([liveWords.look, liveWords.turn]);
+    expect(c.saved.live_turn?.length).toBe(yaws.length);
+  });
+
   it("measure from the camera's axis when the look move has not run", async () => {
     const yaws = [0, 15, 30, 45, 30, 15, 0];
     const c = call({ [liveWords.turn]: (i) => ({ yaw: yaws[i] ?? 0 }) });
@@ -261,6 +298,25 @@ describe("live runners", () => {
     expect(late).toEqual([]);
     expect(c.saved.live_turn).toBeUndefined();
     expect(c.saved.live_hand).toBeUndefined();
+  });
+
+  it("never find no sign when the hand was seen in one frame only, or the face never came back after it", async () => {
+    const turnYaws = [0, 10, 20, 35, 40, 30, 15, 5, 0];
+    const lostForGood = (i: number): Partial<Frame> => (i < 10 ? {} : i < 20 ? { face: null, yaw: null, handOverFace: true } : { face: null, yaw: null });
+    const oneFrame = (i: number): Partial<Frame> => ({ handOverFace: i === 12 });
+    for (const hand of [oneFrame, lostForGood]) {
+      const c = call({ [liveWords.look]: () => ({}), [liveWords.turn]: (i) => ({ yaw: turnYaws[i] ?? 0 }), [liveWords.hand]: hand });
+      const running = runAgent({ kind: "live", consent: false, hasFace: true, sha256: null, runners: liveRunners(c.session) });
+      await vi.advanceTimersByTimeAsync(LIVE_TIME_BUDGET_MS + 1_000);
+      const report = await running;
+      expect(report.steps.map((s) => `${s.test}:${s.result.status}:${s.result.sign}`)).toEqual([
+        "live_look:done:none",
+        "live_turn:done:none",
+        "live_hand:done:not_useful",
+      ]);
+      expect(report.steps[2]?.result.finding).toBe(liveWords.noHand);
+      expect(report.answer).toBe("inconclusive");
+    }
   });
 
   it("still work when the agent passes no signal", async () => {
