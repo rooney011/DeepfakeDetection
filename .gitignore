@@ -2,8 +2,11 @@
 models/
 data/
 *.npz
+features.npz.parts/
+*.onnx
 .env*
 .venv/
+.venv-train/
 node_modules/
 .claude/worktrees/
 .next/

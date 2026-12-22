@@ -129,3 +129,79 @@ export function computeJpegBlockiness(
   if (interiorMean < 1e-3) return 1;
   return boundaryMean / interiorMean;
 }
+
+export interface NormalizedBox {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+function cropRgba(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): { data: Uint8ClampedArray; width: number; height: number } {
+  const cw = Math.max(0, x1 - x0);
+  const ch = Math.max(0, y1 - y0);
+  const out = new Uint8ClampedArray(cw * ch * 4);
+  for (let y = 0; y < ch; y++) {
+    const srcStart = ((y0 + y) * width + x0) * 4;
+    const dstStart = y * cw * 4;
+    out.set(rgba.subarray(srcStart, srcStart + cw * 4), dstStart);
+  }
+  return { data: out, width: cw, height: ch };
+}
+
+/**
+ * Compares Laplacian sharpness inside the inner face box against an outer
+ * background/margin strip from the same frame to spot soft pasted face swaps.
+ */
+export function computeFaceVsBackgroundSharpnessRatio(
+  rgba: Uint8ClampedArray,
+  width: number,
+  height: number,
+  faceBox: NormalizedBox,
+): number {
+  const bw = faceBox.maxX - faceBox.minX;
+  const bh = faceBox.maxY - faceBox.minY;
+  if (bw <= 0 || bh <= 0 || width < 24 || height < 24) return 1;
+
+  // Inner 70% of the face box (avoids blending edge).
+  const ix0 = Math.max(0, Math.floor((faceBox.minX + bw * 0.15) * width));
+  const iy0 = Math.max(0, Math.floor((faceBox.minY + bh * 0.15) * height));
+  const ix1 = Math.min(width, Math.floor((faceBox.maxX - bw * 0.15) * width));
+  const iy1 = Math.min(height, Math.floor((faceBox.maxY - bh * 0.15) * height));
+
+  if (ix1 - ix0 < 8 || iy1 - iy0 < 8) return 1;
+  const inner = cropRgba(rgba, width, height, ix0, iy0, ix1, iy1);
+  const innerVar = computeLaplacianVariance(inner.data, inner.width, inner.height);
+
+  // Sample largest background strip outside the face box (left, right, top, or bottom).
+  const fx0 = Math.max(0, Math.floor(faceBox.minX * width));
+  const fy0 = Math.max(0, Math.floor(faceBox.minY * height));
+  const fx1 = Math.min(width, Math.floor(faceBox.maxX * width));
+  const fy1 = Math.min(height, Math.floor(faceBox.maxY * height));
+
+  const candidates = [
+    { x0: 0, y0: 0, x1: fx0, y1: height },
+    { x0: fx1, y0: 0, x1: width, y1: height },
+    { x0: 0, y0: 0, x1: width, y1: fy0 },
+    { x0: 0, y0: fy1, x1: width, y1: height },
+  ]
+    .map((r) => ({ ...r, area: Math.max(0, r.x1 - r.x0) * Math.max(0, r.y1 - r.y0) }))
+    .filter((r) => r.x1 - r.x0 >= 8 && r.y1 - r.y0 >= 8)
+    .sort((a, b) => b.area - a.area);
+
+  if (candidates.length === 0) return 1;
+  const bg = candidates[0];
+  const outer = cropRgba(rgba, width, height, bg.x0, bg.y0, bg.x1, bg.y1);
+  const outerVar = computeLaplacianVariance(outer.data, outer.width, outer.height);
+
+  if (outerVar < 1) return 1;
+  return Number((innerVar / outerVar).toFixed(4));
+}

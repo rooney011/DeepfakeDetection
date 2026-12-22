@@ -1,3 +1,4 @@
+import json
 import math
 import sys
 import time
@@ -10,7 +11,9 @@ from server.schemas import (
     TestResult,
 )
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
 VOICE_VENDOR_DIR = Path(__file__).resolve().parent / "vendor" / "voice"
+VOICE_CALIBRATION_PATH = REPO_ROOT / "models" / "voice_calibration.json"
 
 # Cut-offs from BUILD.md section 7 and vendor configs/deploy.yaml
 VOICE_LOW_CUTOFF = 0.00094
@@ -18,20 +21,46 @@ VOICE_DECISION_CUTOFF = 0.00106
 VOICE_HIGH_CUTOFF = 0.00346
 
 
-def map_voice_p_fake_to_probability(p_fake: float) -> float:
+def load_voice_calibration() -> Optional[tuple[float, float]]:
+    if not VOICE_CALIBRATION_PATH.exists():
+        return None
+    try:
+        data = json.loads(VOICE_CALIBRATION_PATH.read_text(encoding="utf-8"))
+        return float(data["coef"]), float(data["intercept"])
+    except Exception:
+        return None
+
+
+def map_voice_p_fake_to_probability(
+    p_fake: float,
+    calibration: Optional[tuple[float, float]] = None,
+) -> float:
     """
-    Maps raw model p_fake using log-odds centered at the 0.00106 decision cutoff
-    until a logistic fit on team recordings is available.
+    Maps raw model p_fake using fitted logistic calibration on log(p_fake / (1 - p_fake))
+    when models/voice_calibration.json exists, or the cutoff-centered fallback otherwise.
     """
     clamped = min(1.0 - 1e-7, max(1e-7, float(p_fake)))
-    cutoff_logit = math.log(VOICE_DECISION_CUTOFF / (1.0 - VOICE_DECISION_CUTOFF))
     raw_logit = math.log(clamped / (1.0 - clamped))
-    # Slope chosen so 0.00094 -> ~0.46, 0.00106 -> 0.50, 0.00346 -> ~0.82.
-    prob = 1.0 / (1.0 + math.exp(-1.25 * (raw_logit - cutoff_logit)))
+    if calibration is not None:
+        coef, intercept = calibration
+        z = max(-30.0, min(30.0, coef * raw_logit + intercept))
+        prob = 1.0 / (1.0 + math.exp(-z))
+    else:
+        cutoff_logit = math.log(VOICE_DECISION_CUTOFF / (1.0 - VOICE_DECISION_CUTOFF))
+        prob = 1.0 / (1.0 + math.exp(-1.25 * (raw_logit - cutoff_logit)))
     return round(min(0.99, max(0.01, prob)), 4)
 
 
-def classify_voice_sign(p_fake: float) -> str:
+def classify_voice_sign(
+    p_fake: float,
+    calibrated_prob: Optional[float] = None,
+) -> str:
+    if calibrated_prob is not None:
+        if calibrated_prob >= 0.8:
+            return "strong_fake"
+        if calibrated_prob >= 0.5:
+            return "weak_fake"
+        return "none"
     if p_fake < VOICE_LOW_CUTOFF:
         return "none"
     if p_fake >= VOICE_HIGH_CUTOFF:
@@ -45,6 +74,7 @@ class VoiceDetectorService:
         self.settings: Optional[dict[str, Any]] = None
         self._check_bytes: Any = None
         self._audio_error_cls: Any = None
+        self.calibration: Optional[tuple[float, float]] = load_voice_calibration()
 
     @property
     def is_loaded(self) -> bool:
@@ -63,6 +93,7 @@ class VoiceDetectorService:
         self.model = model
         self._check_bytes = check_bytes
         self._audio_error_cls = AudioError
+        self.calibration = load_voice_calibration()
 
     def check_wav_bytes(self, wav_bytes: bytes, orig_seconds: float) -> TestResult:
         start = time.perf_counter()
@@ -99,8 +130,8 @@ class VoiceDetectorService:
             )
 
         raw_p = float(res["p_fake"])
-        sign = classify_voice_sign(raw_p)
-        prob = map_voice_p_fake_to_probability(raw_p)
+        prob = map_voice_p_fake_to_probability(raw_p, self.calibration)
+        sign = classify_voice_sign(raw_p, prob if self.calibration is not None else None)
         ms = int((time.perf_counter() - start) * 1000)
 
         finding = (

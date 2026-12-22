@@ -180,9 +180,13 @@ export default function DevPage() {
         centerX: 0.5,
         centerY: 0.5,
         photoScore: 0.2,
+        earLeft: 0.3,
+        earRight: 0.3,
+        mouthOpenRatio: 0.1,
+        sharpnessRatio: 1.0,
       })),
       turnFrames: [
-        { faceDetected: true, yawDegrees: 35, faceBoxAreaRatio: 0.24, centerX: 0.52, centerY: 0.5, photoScore: 0.21 },
+        { faceDetected: true, yawDegrees: 35, faceBoxAreaRatio: 0.24, centerX: 0.52, centerY: 0.5, photoScore: 0.21, earLeft: 0.3, earRight: 0.3, mouthOpenRatio: 0.4, sharpnessRatio: 1.0 },
       ],
       handFrames: [
         { faceDetected: false, yawDegrees: 0, faceBoxAreaRatio: 0, centerX: 0, centerY: 0, photoScore: null },

@@ -8,6 +8,7 @@ import cv2
 import mediapipe as mp
 import numpy as np
 import torch
+import torch.nn.functional as F
 from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision as mp_vision
 from PIL import Image
@@ -21,6 +22,7 @@ GEND_MODELING_PATH = (
 DEFAULT_LANDMARKER_PATH = (
     REPO_ROOT / "web" / "public" / "mediapipe" / "models" / "face_landmarker.task"
 )
+GEND_CALIBRATED_PATH = REPO_ROOT / "models" / "gend_calibrated.pt"
 
 
 def _load_gend_class() -> Any:
@@ -71,6 +73,9 @@ class FaceSwapDetectorService:
     def __init__(self) -> None:
         self.model: Any = None
         self.landmarker: Optional[mp_vision.FaceLandmarker] = None
+        self.calibrated_weight: Optional[torch.Tensor] = None
+        self.calibrated_bias: float = 0.0
+        self.normalize_inputs: bool = False
 
     @property
     def is_loaded(self) -> bool:
@@ -79,6 +84,12 @@ class FaceSwapDetectorService:
     def load(self) -> None:
         gend_cls = _load_gend_class()
         self.model = gend_cls.from_pretrained("yermandy/GenD_CLIP_L_14").eval()
+
+        if GEND_CALIBRATED_PATH.exists():
+            payload = torch.load(GEND_CALIBRATED_PATH, map_location="cpu", weights_only=True)
+            self.calibrated_weight = payload["weight"].float()
+            self.calibrated_bias = float(payload["bias"])
+            self.normalize_inputs = bool(payload.get("normalize_inputs", False))
 
         task_path = Path(
             os.environ.get("FACE_LANDMARKER_PATH", str(DEFAULT_LANDMARKER_PATH))
@@ -176,7 +187,14 @@ class FaceSwapDetectorService:
             batch = torch.stack(
                 [self.model.feature_extractor.preprocess(face) for face in aligned_faces]
             )
-            probs = self.model(batch).softmax(-1)[:, 1].cpu().numpy()
+            if self.calibrated_weight is not None:
+                feats = self.model.feature_extractor(batch)
+                if self.normalize_inputs:
+                    feats = F.normalize(feats, p=2, dim=1)
+                logits = feats @ self.calibrated_weight + self.calibrated_bias
+                probs = torch.sigmoid(logits).cpu().numpy()
+            else:
+                probs = self.model(batch).softmax(-1)[:, 1].cpu().numpy()
 
         raw_p = float(np.max(probs))
         ms = int((time.perf_counter() - start) * 1000)

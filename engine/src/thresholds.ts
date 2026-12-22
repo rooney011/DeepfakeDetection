@@ -61,6 +61,13 @@ export const LIVE_THRESHOLDS = {
   scoreShiftStrongFake: 0.25,
   scoreShiftWeakFake: 0.12,
   occlusionMinFaceDropFrames: 2,
+  earBlinkMax: 0.18,
+  earAsymmetryMax: 0.12,
+  mouthOpenMinRatio: 0.35,
+  jitterStrongRatio: 0.045,
+  jitterWeakRatio: 0.025,
+  sharpnessRatioLow: 0.45,
+  sharpnessRatioHigh: 2.4,
 } as const;
 
 export const ORIGIN_THRESHOLDS = {
