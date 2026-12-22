@@ -74,7 +74,7 @@ def test_refuses_files_over_25_mb():
 
 
 def test_voice_strong_sign():
-    r = client(FakeVoice(0.01)).post("/check/voice", files={"file": ("a.wav", b"123")}, data={"consent": "true"})
+    r = client(FakeVoice(0.99)).post("/check/voice", files={"file": ("a.wav", b"123")}, data={"consent": "true"})
     body = r.json()
     assert r.status_code == 200
     assert body["id"] == "voice" and body["sign"] == "strong_fake"
@@ -91,12 +91,13 @@ def test_voice_is_marked_sample_until_fitted(monkeypatch):
 
 
 def test_voice_bands_follow_the_cutoff():
-    assert t.voice_sign(0.0005) == "none"
-    assert t.voice_sign(0.001) == "weak_fake"
-    assert t.voice_sign(0.00346) == "strong_fake"
+    assert t.voice_sign(0.05) == "none"
+    assert t.voice_sign(0.2) == "weak_fake"
+    assert t.voice_sign(0.95) == "strong_fake"
+    assert t.voice_probability(t.VOICE_NONE_BELOW) == pytest.approx(0.6, abs=0.001)
     assert t.voice_probability(t.VOICE_CUTOFF) == pytest.approx(0.5)
     assert t.voice_probability(t.VOICE_STRONG_FROM) == pytest.approx(0.9, abs=0.001)
-    assert t.voice_probability(0.00001) < 0.01
+    assert t.voice_probability(0.00001) < 0.05
 
 
 def test_voice_clip_problem_is_not_useful():

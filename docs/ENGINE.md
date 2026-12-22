@@ -377,6 +377,63 @@ Here is a voice note with `consent: false`. Nothing is sent. This is the report 
 
 A video with no consent lists both `face_swap` and `voice` as skipped. A photo with a face and no consent lists `face_swap` as skipped, after the tests that ran on the phone.
 
+### Check what was said (`POST /check/claims`)
+
+The server writes down what was said in a video or voice note, picks out the claims that can be checked against public facts (at most 3), searches the web for each and says whether the sources support or contradict it. Gemini does the listening and the web reading (a team exception to CLAUDE.md rule 8 for this feature only). Fixed rules on the server decide each answer, and every link comes from Google Search's own record of the pages it used, never from the model's text.
+
+**This result is separate from the fake result.** Never merge it into the report's answer or likelihood, as with the caller result: a real person can say something false, and a fake video can say something correct. Show that it was read by AI (`read_by: "ai"`) and always show the sources.
+
+Request: `multipart/form-data` with `file` (a video or audio file) and `consent` (`"true"` only after the user agrees). The engine does not call this endpoint yet; call it with `fetch`.
+
+```ts
+const form = new FormData();
+form.append("file", file);
+form.append("consent", String(consent)); // without "true" the server refuses with 403 and reads nothing
+const r = await fetch(`${baseUrl}/check/claims`, { method: "POST", body: form, signal });
+if (!r.ok) throw new Error((await r.json()).detail); // plain sentences, listed below
+const result: ClaimsResult = await r.json();
+```
+
+Response (200):
+
+```ts
+type ClaimsResult = {
+  source: "real";
+  read_by: "ai";
+  seconds: number;          // time taken on the server, one decimal
+  language: string;         // ISO 639-1 code such as "te", "hi", "en"; "und" when Gemini gave none
+  transcript: string;       // what was said, in the original language and script (first 60 seconds only)
+  note: null | "no_speech" | "no_claims"; // no_speech: nothing was said (claims is []); no_claims: nothing checkable
+  claims: {
+    text: string;           // the claim in English
+    said: string;           // the words from the transcript that make it
+    answer: "supported" | "contradicted" | "cannot_confirm";
+    reason: string;         // one or two short sentences
+    sources: { site: string; url: string }[]; // at most 5, one per website
+  }[];
+};
+```
+
+The rules (`claim_answer` in `server/app/claims.py`, limits in `server/app/thresholds.py`):
+- `contradicted`: Gemini said the sources contradict it **and** they come from at least 2 different websites.
+- `supported`: the same, the other way.
+- `cannot_confirm` for everything else: the sources were unclear, fewer than 2 websites were found, Gemini's reply could not be read, or the web check for that claim failed. Its `reason` is a fixed sentence.
+- A reason that uses "true", "false", "real", "fake", "lying" or "genuine", or holds a link, is replaced by a fixed sentence.
+
+Notes for the page:
+- The `url` of a source is Google's link to the page (`vertexaisearch.cloud.google.com/grounding-api-redirect/...`), which opens the real page. `site` is the website's name, such as `thehindu.com`. Show `site` as the link text.
+- Only the first 60 seconds of sound are used. It takes about 10 to 30 seconds (one Gemini call to listen, then one web search per claim, run together).
+- Nothing is kept or logged: the sound is cut out in the private temp folder and deleted, and the server never logs the transcript, the claims or the file name. The sound is sent to Google's Gemini API.
+
+Errors (`detail`):
+- 403 "Media is sent to our server only after you agree. Nothing was checked."
+- 413 "The file is larger than 25 MB."
+- 400 "This file has no sound to check.", "Could not read the sound in this file." or "This clip is 1.2 s long. Please upload a clip of at least 2 seconds."
+- 503 "The check of what was said is not set up on this server." (no `GEMINI_API_KEY` in the environment or in `server/.env`)
+- 502 "The check did not finish. Please try again." (Gemini failed or took more than 40 seconds while listening). A failed web search for one claim only makes that claim `cannot_confirm`.
+
+Server set-up: put `GEMINI_API_KEY=...` in `server/.env` (git ignores it) or in the environment. `GEMINI_MODEL` picks the model; without it the server asks Gemini once for its newest general Flash model.
+
 ## 5. Live check
 
 How it fits together:

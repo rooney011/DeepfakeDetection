@@ -10,7 +10,7 @@ Everything a new Claude Code session needs to know about this project. `BUILD.md
 | Problem statement | PS-CYBER-02, "Agentic AI for Deepfake Detection and Authenticity Verification" |
 | It asks for | Images, video and audio, in real time, with a likelihood and an authenticity report, able to run on edge devices such as phones |
 | Team | Heart Pirates: BVS Aneesh, Ch Vishal, G Pavan. Charan leads the build. Vishal is fine-tuning the models. Pavan designs the screens and builds all the frontend |
-| Done | Pitch round, first judge review, first tuning of the photo model |
+| Done | Pitch round, first judge review, tuning of the photo model (twice), voice mapping fitted on our own voices |
 | Now | Building the product |
 | Product name | Not decided. "Nijam" (Telugu for "truth") appears in a design draft as a placeholder only |
 
@@ -18,22 +18,23 @@ Everything a new Claude Code session needs to know about this project. `BUILD.md
 
 | Part | Status |
 |---|---|
-| Photo model, tuned and calibrated | Ready: `models/photo_model_int8.onnx` |
-| Tuning scripts | Ready and tested: `training/` |
+| Photo model, tuned and calibrated | Ready: `models/photo_model_int8.onnx`, re-tuned by Vishal on 23 Dec on 5,144 photos (section 9). The 22 Dec files are in `models/backup_dec22/`. The website serves its own copy in `web/public/engine-files/`: `npm run build -w @dfd/web` copies it, a bare `npx next build` does not (then run `node web/scripts/copy-engine-files.mjs`) |
+| Tuning scripts | Ready and tested: `training/`. Vishal's scripts from PR #2 (23 Dec): `calibrate_voice.py`, `tune_gend.py`, `download_subsets.py`, written for his Windows machine and not run here |
 | Shared result format and sample results | Ready: `contract/`, frozen |
-| Voice model | **Moved to next steps** at the 9 pm checkpoint (22 Dec): no recordings of our own voices yet. The server endpoint and the fitting tool stay; do not demo or quote voice results |
-| Face-swap model | Run once on 32 sample faces, not tuned, not trustworthy yet |
+| Voice model | Mapping fitted by Vishal on 23 Dec on 186 clips, our own voices and AI copies of them included (`models/voice_calibration.json`, now in `server/app/thresholds.py`, `VOICE_FITTED = True`, so voice results are no longer marked Sample). On 29 team clips kept out of the fit: 86% right, 69% of fakes caught, no real clip called fake. On the two test clips of 23 Dec (`backup/unknown`, one real and one AI) the scores were 0.09 and 0.11: it did not tell them apart. Whether voice comes back into the demo is a team decision (sections 4 and 14 still say next steps) |
+| Face-swap model | Still not trustworthy. Vishal tuned a new last layer on 23 Dec (`models/gend_calibrated.pt`): 90% on public faces, but on our own faces it caught 1 in 12 of Pavan's swaps and 13% of Aneesh's (`models/gend_results.json`). The server does not use it: it keeps the open model, capped at a weak sign |
 | Agent, evidence engine, caller rules, report in English | Ready and tested: `engine/`. Its limits are starting guesses, not yet fitted on our recordings. Reviewed and fixed on 22 Dec: "No sign" now needs the face-swap test whenever a face is present, a video cannot reach "No sign" from its sound alone, checks can be stopped, and pages get each step as it happens (`onStep`) |
 | Photo test in the browser | Works in desktop Chromium: preparation matches Python exactly, scores differ by up to 0.09 (0.14 on one 24 MP photo) because the int8 model behaves differently on each runtime. Big photos are now read in strips so an iPhone can open them, untried on an iPhone. Not yet tried on a phone |
 | Face finder and one-call photo check | Built: `engine/src/face/` finds faces in the browser (faces about 160 px or wider in a 4K photo), `checkPhoto()` in `engine/src/checks/` runs the whole photo check. One false face on a moon wallpaper on the GPU. Not tried on a phone |
 | Photo quality check | Blur is now judged by edge width, so smooth photos are no longer called "too blurred". Limits measured on 7 wallpapers and 3 public photos with simulated blur, not yet on phone photos |
 | Engine to server connection | Built in `engine/src/remote/`: face and voice tests, one request for a video, refuses without consent. Tested with a fake server and once against the local server. `server/run.sh` opens a public HTTPS address for phones; not yet run with a real tunnel |
 | Fitting tools | Built: `engine/scripts/fit-live.ts` (live check limits) and `server/scripts/fit_voice.py` (voice mapping). Tested on made-up numbers only: they wait for our recordings |
-| Model server | Built and running on the real weights. Voice: 3 of 4 example AI clips caught, 0 of 2 real clips flagged (the model's own training data, so an easy test), 6 to 8 s per clip on this laptop. Face: finds small faces too, about 2 s per photo, capped at a weak sign until tuned. Voice probability uses a placeholder mapping until fitted on our recordings, so every voice result is marked Sample (`VOICE_FITTED` in `server/app/thresholds.py`). Reviewed and fixed on 22 Dec: rooms work on the real server, uploads over 25 MB are refused before they are read, only JPEG, PNG, WEBP, GIF, BMP and AVIF photos are opened, leftover uploads are deleted at start, model code and weights pinned |
+| Model server | Built and running on the real weights. Voice: 3 of 4 example AI clips caught, 0 of 2 real clips flagged (the model's own training data, so an easy test), 6 to 8 s per clip on this laptop. Face: finds small faces too, about 2 s per photo, capped at a weak sign until tuned. Voice probability uses the mapping fitted on 23 Dec (`VOICE_FITTED = True` in `server/app/thresholds.py`). Reviewed and fixed on 22 Dec: rooms work on the real server, uploads over 25 MB are refused before they are read, only JPEG, PNG, WEBP, GIF, BMP and AVIF photos are opened, leftover uploads are deleted at start, model code and weights pinned |
 | Live check analysis | Built in `engine/src/live/`: face and hand tracking, head turn from where the head rests, glitch counting, the hand move waits until the hand has left the face. The hand move counts only when the face is hidden (lost, or its picture changed) or glitches during the pass, so a hand found by mistake on a still face does not count (team decision, 22 Dec; limits measured on one synthetic clip, to fit on our recordings). The picture is compared only while the head's pose is within 5 degrees of the face it is compared with, so a head tilt is not a hidden face (review, 23 Dec). Known cost: a palm held over part of a tilted face may be asked for again; a full sweep counts. Stops after the first move when no face is seen. Runs in Chromium on a still face. Not yet tried with a real person or a real hand. Results marked Sample until fitted on our recordings |
 | Live call between two browsers | Built in `engine/src/call/`: WebRTC through the server's room, instructions shown on the other person's screen (only our own sentences). Two headless browsers connected over HTTPS through the dev server and the real model server. Not tried on phones. Without a TURN server both devices must be on the same Wi-Fi |
 | Telugu and Hindi report text | Draft in `engine/src/i18n/`, every sentence covered. **Not yet checked by a native speaker**, including the three answer labels |
 | Website and app screens | Pavan's Next.js screens merged on 22 Dec (PR #1: 9 website and 8 phone screens in `web/`). Wired to the engine and server on 22 Dec (`web/src/lib/`): photo check in the browser with no upload, voice and video through the server only with consent, reports saved on the device, live call and live check through `/api` (WebSocket included), caller check with the engine's rules (the pop-up's number is removed from the address bar at once), settings, and a photo check in airplane mode after one online visit. Tested in headless desktop Chromium on a production build against the real model server. Reviewed and fixed on 23 Dec: Hang up stops a camera that is still opening, broken join links never ask for the camera, Stop works while the model loads, a report link never shows another report, pages open when storage is blocked, "Sample" on the progress line, a fresh caller per link, a re-tuned model reaches airplane mode. The checker's camera is sent to the other person too, and the checker's screen says so (team decision, 23 Dec). "Sent to our server" shows only when a server test finished. Not tried on a phone, over HTTPS, or on Vercel. The pages' own words (progress lines, labels) are English only. PDF and Share are not connected |
+| Check what was said | Built on 23 Dec, a judge asked for it: a video or voice note goes to our server (only with consent, and the page says it also goes to Google's Gemini), Gemini writes down the words and picks at most 3 checkable claims, then reads the web with Google Search for each. Answers: `supported` "Sources support this", `contradicted` "Sources contradict this", `cannot_confirm` "Cannot confirm". Supported or contradicted needs Gemini's verdict and at least 2 different websites; links come only from Google's search data, never from the model's text. Server: `POST /check/claims` in `server/app/claims.py`, limits in `server/app/thresholds.py`. Screens: `/check-said` and `/m/said`, in the caller page's look, reached by one link on the file-check pages (no menu entry yet: Pavan's call). Needs `GEMINI_API_KEY` in `server/.env` (git-ignored). Nothing is saved. **Tested only with stand-in Gemini replies: not yet run against the real service** |
 | Android call pop-up | Built on GitHub Actions (`.github/workflows/android.yml`): download the APK from the run, then `adb install -r app-debug.apk`. Signed with the team debug key in `android/debug.keystore` (password "android", not a secret), so later builds install over earlier ones; the first install after 22 Dec 10 pm needs `adb uninstall app.callcheck` once. Same 1600 rule as the engine, with unit tests. Not yet tried on a phone |
 | Guide for Pavan | `docs/ENGINE.md`: how pages call the engine, files to serve, rules a page must keep. The call, face finder and `checkPhoto()` sections are still to be added |
 | Visual design | Drafts only, **nothing approved** (section 12) |
@@ -76,11 +77,11 @@ The separate tests build on open research. Never claim that we invented challeng
    - `likely_manipulated`: Likely manipulated
    - `no_sign_found`: No sign of manipulation found
    - `inconclusive`: Inconclusive, with a reason and a next step
-4. **The caller result is separate from the fake result.** A real human voice can still be a scammer. Never merge the two.
+4. **The caller result is separate from the fake result.** A real human voice can still be a scammer. Never merge the two. The same holds for the "what was said" result: a fake video can say something correct, and a real person can be wrong.
 5. Never ask for or store card numbers, OTPs, CVVs, PINs or credit limits.
 6. Never keep uploaded media. Process it in memory or a temp folder, then delete it. Do not log phone numbers.
 7. Media goes to the server only after the user agrees. Without consent, refuse the request.
-8. An AI writing model may only reword finished facts. It never decides an answer. If it fails, a fixed template writes the same report.
+8. An AI writing model may only reword finished facts. It never decides an answer. If it fails, a fixed template writes the same report. **One exception (team decision, 23 Dec):** in "Check what was said" Gemini writes down the words, reads the web and compares. That result is marked "Read by AI", always shows its sources, is decided by fixed rules on top of Gemini's verdict, and is never merged with the fake result.
 9. Face swaps and voice copies for testing use only our own team's faces and voices, with consent.
 10. Never use the word "Spam" on an incoming call. We cannot know that while it rings.
 
@@ -97,6 +98,7 @@ Finish each row before starting the next.
 | 5 | **Report:** answer, likelihood, step log, next step, SHA-256, PDF | Someone new understands it without help |
 | 6 | **Video check:** sampled frames and sound, scored separately | A real face with a fake voice is caught. Needs the voice check, so it waits with it |
 | 7 | **Extras:** face-swap test, origin check (C2PA), Telugu and Hindi text, spoken digits challenge | Only if 1 to 6 work |
+| Added 23 Dec | **Check what was said:** the words in a video or voice note, checked against web sources. A judge asked for it | A video with a wrong public claim gets "Sources contradict this" with links that open |
 | Later | Lip-sync check, known-voice match, kit for video KYC | After the hackathon |
 
 If time runs short, drop video first. WhatsApp forwards are one use among many, not the main story. We cover them by training on compressed copies.
@@ -165,6 +167,7 @@ A small decision policy in TypeScript, not a chatbot and not LangGraph.
 | Tuning | scikit-learn on saved model features |
 | Android pop-up | Kotlin, `CallScreeningService`, overlay window, `minSdk 29` |
 | Report wording | Gemini with a fixed template as fallback. Optional |
+| Check what was said | Gemini API (`generateContent`, audio in, Google Search grounding), key in `server/.env`. Check the key's free limits before the demo |
 | Demo face swap | Deep-Live-Cam. A demo prop only, never part of the product |
 
 The camera needs HTTPS, and an HTTPS page cannot call a plain `http://` server. For the laptop server use `cloudflared tunnel --url http://localhost:8000`.
@@ -229,7 +232,24 @@ Photo model, 600 public photos (Defactify), half real and half AI-made. Average 
 - Stability test: 93% of correct catches survive a small change, but only 61% of false alarms do.
 - Voice model: 3 of 50 real Telugu and Hindi clips flagged. 50 of 50 AI clips caught, but it was trained on that dataset (IndicSynth), so that part is an easy test.
 
-**Limits to say out loud:** everyday scenes, not faces. Compression was simulated. Expect lower numbers on real-world files. There are no live-check results yet, so never quote any.
+### Measured again on 23 December 2026, after Vishal's re-tuning
+
+Photo model, 5,144 photos, tested on 1,544 unseen ones (one split, `models/photo_results.json`):
+
+| Photos | Open model alone | After tuning | Real photos called AI-made |
+|---|---|---|---|
+| Original | 75% | **95%** | 6% |
+| Light compression | 76% | **96%** | 5% |
+| Heavy compression | 57% | **86%** | 17% |
+
+- When it may skip the 1 in 4 photos it is least sure about: 99.6% right on originals.
+- With one generator left out of training: 93% to 96% right; 81% to 98% of that generator's images caught.
+- In the browser (desktop Chromium, 23 Dec): 5 of 5 unseen photos with known labels right (3 AI-made at 0.998 or more, 2 real at 0.001). Two more test photos, one real and one AI-made, gave 0.999 and 0.04.
+- Voice, after fitting: 86% right on 29 unseen team clips (69% of fakes caught, no real clip flagged), 97% on 96 public clips. Two new clips on 23 Dec were not told apart.
+- Face swap, tuned last layer: 90% on 349 public faces, but 43% on Pavan's unseen frames and 13% of Aneesh's swaps caught. Not usable.
+- One AI-made video (Gemini) and one phone video: both Inconclusive. We have no test for a fully AI-made video: the video check looks for a swapped face and an AI voice only. The photo model on its frames gave 0.02 to 0.86, none stable.
+
+**Limits to say out loud:** everyday scenes, not faces. Compression was simulated. Expect lower numbers on real-world files. 6% of real photos are called AI-made, above our 3% target. There are no live-check results yet, so never quote any.
 
 ### Targets for the final
 95% on original photos, 90% on compressed photos, 90% on voice notes, 90% on live calls, under 3% of real media called fake, under 5 seconds per photo. These are targets, not results.
@@ -356,7 +376,8 @@ Keep a recorded live session as a backup, and say that it is recorded.
 - **"What have you built so far?"** Say exactly what works today, using the table in section 1.
 - **"Is a spam call related to deepfakes?"** Not to deepfake detection, but checking whether a caller is who they claim to be is authenticity verification. A real person can also be a fake caller.
 - **"A correct credit limit means it is my bank?"** No. Some scammers know the correct limit.
-- **"Is the agent ChatGPT?"** No. It is a small decision program. AI only words the report.
+- **"Is the agent ChatGPT?"** No. It is a small decision program. AI only words the report. The one place an AI reads evidence is "Check what was said", and it says so on screen and shows its sources.
+- **"Can it tell if someone is lying?"** No. It checks whether public sources support what was said. A person can be wrong without lying, and private matters cannot be checked.
 - **"A scammer will not open your link."** Then the refusal is a warning. Live mode is for calls where you set the rules.
 - **"Next year's swaps will pass."** Some will. Challenges can be replaced, other tests still count, and Inconclusive is a valid answer.
 - **"Is the report legal proof?"** No. It is a first assessment. The hash shows whether the file changed.

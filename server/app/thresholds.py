@@ -18,16 +18,19 @@ FFMPEG_PROBE_SECONDS = 10      # time limit for reading a file's header
 FFMPEG_AUDIO_SECONDS = 30      # time limit for converting a voice note
 FFMPEG_VIDEO_SECONDS = 60      # time limit for each step of splitting a video
 
-# Voice model F-01: raw p_fake is not a percentage. Its cut-off is 0.00106 (CLAUDE.md section 8).
-VOICE_CUTOFF = 0.00106
-VOICE_NONE_BELOW = 0.00094
-VOICE_STRONG_FROM = 0.00346
-# PLACEHOLDER mapping to a probability until we fit a logistic on our own recordings:
-# the cut-off maps to 0.5 and the strong band starts at 0.9.
-VOICE_SLOPE = 1.858
-# False until VOICE_CUTOFF and VOICE_SLOPE are fitted on our own recordings (scripts/fit_voice.py prints the line).
-# Until then every scored voice result is marked "sample", so the report shows "Sample" (CLAUDE.md section 3, rule 1).
-VOICE_FITTED = False
+# Voice model F-01: raw p_fake is not a percentage. The model's own cut-off is 0.00106 (CLAUDE.md section 8).
+# The mapping to a probability was fitted by Vishal on 23 Dec 2026 on 186 clips, our own team's voices and AI
+# copies of them included (training/calibrate_voice.py -> models/voice_calibration.json:
+# coef 0.41216, intercept 1.16428). Written here in this file's form: probability 0.5 at VOICE_CUTOFF.
+# On team clips kept out of the fit (29): 86% right, 69% of fakes caught, no real clip called fake.
+VOICE_CUTOFF = 0.05599
+VOICE_SLOPE = 0.412
+# The signs follow the probability the way other tests do: weak from 0.6, strong from 0.9.
+VOICE_NONE_BELOW = 0.1369
+VOICE_STRONG_FROM = 0.9246
+# True since the mapping above was fitted on our own recordings. While False, every scored voice result is
+# marked "sample", so the report shows "Sample" (CLAUDE.md section 3, rule 1).
+VOICE_FITTED = True
 
 # Face-swap model GenD: not tuned on our cameras yet, so it may give a weak sign at most (CLAUDE.md section 8).
 FACE_MAX_PROBABILITY = 0.75
@@ -75,3 +78,12 @@ def face_probability(p_fake: float) -> float:
 
 def face_sign(probability: float) -> str:
     return "weak_fake" if probability >= FACE_WEAK_FROM else "none"
+
+# Check what was said (/check/claims, app/claims.py). Gemini reads the evidence; these fixed limits decide.
+CLAIM_AUDIO_SECONDS = 60      # only the first 60 seconds of sound are written down and checked
+CLAIM_MIN_SECONDS = 2         # shorter sound is refused, as for the voice test
+CLAIM_MAX_CLAIMS = 3          # at most this many claims are checked per file
+CLAIM_MIN_SITES = 2           # "supported" or "contradicted" needs at least this many different websites
+CLAIM_MAX_SOURCES = 5         # links shown per claim, one per website
+CLAIM_REASON_CHARS = 300      # a longer reason from the model is cut
+GEMINI_TIMEOUT_SECONDS = 40   # time limit for each Gemini call

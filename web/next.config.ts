@@ -20,6 +20,8 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // The /api pass-through gives up after 30 seconds by default. "Check what was said" can take about a minute.
+  experimental: { proxyTimeout: 120_000 },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${modelServer}/:path*` }];
   },

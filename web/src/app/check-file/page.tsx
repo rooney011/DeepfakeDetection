@@ -3,6 +3,7 @@
 import { WebsiteShell } from "@/components/WebsiteShell";
 import { FILE_ACCEPT } from "@/lib/fileCheck";
 import { SERVER_PILLS, checkingTitle, useFileCheck } from "@/lib/fileCheckState";
+import Link from "next/link";
 import { useRef } from "react";
 
 const glassCard = {
@@ -129,6 +130,8 @@ export default function CheckFilePage() {
               </div>
             </div>
           </div>
+
+          <Link href="/check-said">Check what was said in a video or voice note</Link>
         </div>
 
         <div style={{ flex: "1 1 300px", minWidth: 0, display: "flex", flexDirection: "column", gap: "14px" }}>

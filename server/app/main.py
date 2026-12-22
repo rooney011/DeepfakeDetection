@@ -7,6 +7,7 @@ before it is read; only common picture formats are opened.
 
     uvicorn app.main:app --port 8000 --timeout-graceful-shutdown 5       (from the server folder)
 """
+import asyncio
 import fcntl
 import os
 import re
@@ -52,7 +53,10 @@ SYSTEM_TEMP = tempfile.gettempdir()
 
 
 def create_app(models: dict | None = None) -> FastAPI:
-    """models: {"voice": ..., "face": ...} for tests. Without it, the real models load in the background."""
+    """models: {"voice": ..., "face": ...} for tests, and "claims" for a stand-in Gemini reader. Without it, the real
+    models load in the background, and the reader is made from GEMINI_API_KEY on first use."""
+    models = None if models is None else dict(models)
+    claims_reader = models.pop("claims", None) if models is not None else None
     @asynccontextmanager
     async def lifespan(_app):
         work = PrivateTemp()
@@ -97,9 +101,12 @@ def create_app(models: dict | None = None) -> FastAPI:
             raise HTTPException(503, f"The {name} test is not ready yet ({status.get(name, 'not loaded')}). Try again in a minute.")
         return loaded[name]
 
-    async def read_upload(file: UploadFile, consent: str) -> bytes:
+    def check_consent(consent: str) -> None:
         if consent.strip().lower() != "true":
             raise HTTPException(403, NO_CONSENT)
+
+    async def read_upload(file: UploadFile, consent: str) -> bytes:
+        check_consent(consent)
         data = await file.read(t.MAX_UPLOAD_BYTES + 1)
         await file.close()
         if len(data) > t.MAX_UPLOAD_BYTES:
@@ -173,6 +180,42 @@ def create_app(models: dict | None = None) -> FastAPI:
         else:
             voice = await run_in_threadpool(voice_result, sound)
         return [face, voice]
+
+    @app.post("/check/claims")
+    async def check_claims(file: UploadFile = File(...), consent: str = Form("false")):
+        """What was said, and whether web sources support its checkable claims. Read by AI (Gemini), decided by
+        fixed rules (claims.claim_answer), and separate from the fake result. Logs nothing of what was said."""
+        from . import claims
+
+        check_consent(consent)  # before the file is read, as for every check
+        reader = claims_reader or claims.reader_from_env()
+        if reader is None:
+            raise HTTPException(503, claims.NOT_SET_UP)
+        data = await read_upload(file, consent)
+        t0 = time.perf_counter()
+        sound = await run_in_threadpool(claims.speech_sound, data)
+        del data
+        try:
+            heard = await run_in_threadpool(reader.transcribe, sound)
+        except Exception as error:  # noqa: BLE001  (any failure of call 1: time-out, HTTP error, unreadable reply)
+            raise HTTPException(502, claims.DID_NOT_FINISH) from error
+        del sound
+        note = None
+        found = heard["claims"]
+        if not heard["transcript"]:
+            note, found = "no_speech", []
+        elif not found:
+            note = "no_claims"
+        replies = await asyncio.gather(*(run_in_threadpool(reader.check, c["text"]) for c in found), return_exceptions=True)
+        return {
+            "source": "real",
+            "read_by": "ai",
+            "seconds": round(time.perf_counter() - t0, 1),
+            "language": heard["language"],
+            "transcript": heard["transcript"],
+            "note": note,
+            "claims": [claims.checked_claim(c, r) for c, r in zip(found, replies)],
+        }
 
     async def send(peers: set[WebSocket], peer: WebSocket, text: str) -> None:
         """A message to one person. If their connection is gone, only they leave the room, never the sender."""

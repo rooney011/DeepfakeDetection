@@ -3,6 +3,7 @@
 import { MobileShell } from "@/components/MobileShell";
 import { FILE_ACCEPT } from "@/lib/fileCheck";
 import { SERVER_PILLS, checkingTitle, useFileCheck } from "@/lib/fileCheckState";
+import Link from "next/link";
 import { useRef, type ChangeEvent } from "react";
 
 const mobileCard = {
@@ -142,6 +143,27 @@ export default function MobileFilePage() {
             </div>
           </div>
         </div>
+
+        <Link
+          href="/m/said"
+          className="cta"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            minHeight: "48px",
+            padding: "0 20px",
+            borderRadius: "999px",
+            fontWeight: 500,
+            fontSize: "14px",
+            background: "rgba(255,255,255,.06)",
+            color: "#f4f4f5",
+            border: "1px solid rgba(255,255,255,.22)",
+            textAlign: "center",
+          }}
+        >
+          Check what was said in a video or voice note
+        </Link>
 
         <div style={{ ...mobileCard, gap: "2px" }}>
           <span style={{ fontSize: "12px", color: "#9a9aa3" }}>What we can test today</span>
