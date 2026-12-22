@@ -24,3 +24,9 @@ __pycache__/
 .vscode/
 .idea/
 .DS_Store
+
+# Build output and tools
+.claude/worktrees/
+dist/
+coverage/
+*.tsbuildinfo

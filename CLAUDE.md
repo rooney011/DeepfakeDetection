@@ -9,7 +9,7 @@ Everything a new Claude Code session needs to know about this project. `BUILD.md
 | Event | 20-hour hackathon, started on the morning of 22 December 2026 (India time) |
 | Problem statement | PS-CYBER-02, "Agentic AI for Deepfake Detection and Authenticity Verification" |
 | It asks for | Images, video and audio, in real time, with a likelihood and an authenticity report, able to run on edge devices such as phones |
-| Team | Heart Pirates: BVS Aneesh, Ch Vishal, G Pavan. Charan leads the build |
+| Team | Heart Pirates: BVS Aneesh, Ch Vishal, G Pavan. Charan leads the build. Vishal is fine-tuning the models. Pavan designs the screens and builds all the frontend |
 | Done | Pitch round, first judge review, first tuning of the photo model |
 | Now | Building the product |
 | Product name | Not decided. "Nijam" (Telugu for "truth") appears in a design draft as a placeholder only |
@@ -20,10 +20,12 @@ Everything a new Claude Code session needs to know about this project. `BUILD.md
 |---|---|
 | Photo model, tuned and calibrated | Ready: `models/photo_model_int8.onnx` |
 | Tuning scripts | Ready and tested: `training/` |
+| Shared result format and sample results | Ready: `contract/`, frozen |
 | Voice model | Run once on 100 clips, not connected |
 | Face-swap model | Run once on 32 sample faces, not tuned, not trustworthy yet |
 | Live check, agent, evidence engine, report | Not started |
-| Website or app, server, Android pop-up | Not started |
+| Website and app screens | Pavan: designs in progress |
+| Server, Android pop-up | Not started |
 | Visual design | Drafts only, **nothing approved** (section 12) |
 
 Update this table whenever something changes.
@@ -161,9 +163,9 @@ DeepfakeDetection/
   BUILD.md      engineering steps, shared types, checks
   models/       exists: photo_model_int8.onnx, photo_results.json
   training/     exists: tuning scripts
-  contract/     planned: shared types and sample results
-  engine/       planned: agent, evidence engine, rules, report
-  web/          planned: Next.js app
+  contract/     exists: shared types and sample results, frozen
+  engine/       exists, empty: agent, evidence engine, rules, report
+  web/          planned: Next.js app, built by Pavan only
   server/       planned: FastAPI, voice, face, video, rooms
   android/      planned: call pop-up
   data/         planned: real/ and fake/<generator>/, never in git
@@ -248,11 +250,23 @@ python tune_photo_model.py features.npz --out ../models  # seconds, prints every
 
 Tuning overwrites the files in `models/`. Copy the old ones first.
 
+```bash
+# from the project folder (needs Node 20 or newer)
+npm install
+npm test            # tests in every package
+npm run typecheck   # TypeScript check in every package
+npm run samples -w @dfd/contract   # rewrite contract/samples/*.json after editing contract/src/samples.ts
+```
+
+Packages export their TypeScript source directly, so the web app needs `transpilePackages: ["@dfd/contract", "@dfd/engine"]` in `next.config`.
+
 Add the commands for the web app, server and Android app here as soon as they exist.
 
 ## 12. Design status
 
-**Nothing is approved. Do not design or style anything until Charan says so.** Use plain pages for testing.
+**Nothing is approved. Do not design or style anything until Charan says so.**
+
+**Claude Code does no frontend work: no pages, no screens, no styling, nothing in `web/`.** Pavan turns the designs into the web app and the app screens. The engine is code his pages call.
 
 - Rejected: three phone app directions (poster, camera, everyday).
 - Website first, app screens later.

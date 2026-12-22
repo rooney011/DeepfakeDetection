@@ -1,8 +1,8 @@
 # DeepfakeDetection: backend build plan
 
-This file is for Claude Code. It covers everything except the screens. The screens are being designed separately and will arrive as `DESIGN.md`. `CLAUDE.md` explains the whole project. Where the two disagree, `CLAUDE.md` wins.
+This file is for Claude Code. It covers everything except the screens. Pavan designs the screens and builds the whole frontend (`web/`) himself. `CLAUDE.md` explains the whole project. Where the two disagree, `CLAUDE.md` wins.
 
-**Do not design or style any screen until `DESIGN.md` exists.** For testing, use plain unstyled pages under `web/app/dev/`.
+**Claude Code does no frontend work: no pages, no screens, no styling, nothing in `web/`.** Write the engine as code that Pavan's pages call.
 
 ## 1. What we are building
 
@@ -46,7 +46,7 @@ All four scripts were run and work.
 DeepfakeDetection/
   contract/     shared types and sample results      Step 0 only, then frozen
   engine/       agent, rules, report (TypeScript)    Lane A
-  web/          Next.js app                          Lane A: lib/ and app/dev/. Screens later, from DESIGN.md
+  web/          Next.js app                          Pavan only. Claude Code does not edit it
   server/       FastAPI: voice, face, video, rooms   Lane B
   android/      call pop-up app (Kotlin)             Lane C
   training/     tuning scripts                       whoever tunes the model
@@ -55,8 +55,10 @@ DeepfakeDetection/
 
 ## 5. Step 0: foundation (one session, before any lane starts)
 
+**Done on 22 December.** Pavan adds `web` to the npm workspaces when he creates it.
+
 1. `git init`. Add `models/`, `node_modules/`, `.venv/`, `.env*`, `.claude/worktrees/`, `*.npz` and media files to `.gitignore`. Add a `.worktreeinclude` that lists `models/photo_model_int8.onnx` and `.env.local`, so every worktree gets them.
-2. Create the folders above. npm workspaces for `contract`, `engine` and `web`. Next.js with TypeScript and Tailwind, Vitest for tests.
+2. Create the folders above. npm workspaces for `contract` and `engine`, Vitest for tests. No Next.js: `web/` is Pavan's.
 3. Write `contract/` exactly as below, plus one sample file for each answer.
 4. Commit to `main`. After that, `contract/` is frozen.
 
@@ -169,7 +171,7 @@ In our photo test these limits gave a clear answer on about 2 of 3 original phot
 ### Report
 - SHA-256 of the original file with Web Crypto. Sentences come from fixed templates in English, Telugu and Hindi. Ask a Telugu and a Hindi speaker on the team to check them.
 
-**Lane A is done when** `web/app/dev/` can take a photo with the network off and print a full `Report`, and the tests cover every rule above.
+**Lane A is done when** the engine turns a photo into a full `Report` with the network off, and the tests cover every rule above. Pavan's pages call the engine. Lane A builds no page.
 
 ## 7. Lane B: model server (Python, FastAPI)
 

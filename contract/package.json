@@ -1,0 +1,15 @@
+{
+  "name": "@dfd/contract",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./samples": "./src/samples.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "samples": "tsx scripts/write-samples.ts"
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "id": "sample-inconclusive",
+  "kind": "photo",
+  "createdAt": "2026-12-22T12:00:00.000Z",
+  "answer": "inconclusive",
+  "likelihood": 0.32,
+  "manipulation": null,
+  "steps": [
+    {
+      "test": "quality",
+      "why": "First check that the photo is clear enough to test.",
+      "result": {
+        "id": "quality",
+        "source": "sample",
+        "status": "done",
+        "probability": null,
+        "sign": "none",
+        "finding": "The photo is sharp and large enough to check.",
+        "ms": 40
+      },
+      "likelihoodAfter": 0.5
+    },
+    {
+      "test": "photo",
+      "why": "The photo test is the most useful test for a photo, and it runs on this phone.",
+      "result": {
+        "id": "photo",
+        "source": "sample",
+        "status": "done",
+        "probability": 0.32,
+        "sign": "none",
+        "finding": "The photo test found no clear sign either way.",
+        "ms": 1800
+      },
+      "likelihoodAfter": 0.32
+    },
+    {
+      "test": "origin",
+      "why": "Look for a label that says where the photo came from.",
+      "result": {
+        "id": "origin",
+        "source": "sample",
+        "status": "done",
+        "probability": null,
+        "sign": "none",
+        "finding": "This photo has no label saying where it came from. That is common and means nothing on its own.",
+        "ms": 15
+      },
+      "likelihoodAfter": 0.32
+    },
+    {
+      "test": "face_swap",
+      "why": "The photo has a face, so a face-swap test would help.",
+      "result": {
+        "id": "face_swap",
+        "source": "sample",
+        "status": "skipped",
+        "probability": null,
+        "sign": "not_useful",
+        "finding": "Skipped. This test sends the photo to our server, and you did not allow that.",
+        "ms": 0
+      },
+      "likelihoodAfter": 0.32
+    }
+  ],
+  "reason": "This photo has a face, and the face-swap test did not run because it needs your permission to send the photo to our server.",
+  "nextStep": "Allow the face-swap test, or ask the person to join a live check.",
+  "sha256": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf"
+}
