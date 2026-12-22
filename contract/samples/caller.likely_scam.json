@@ -1,0 +1,8 @@
+{
+  "answer": "likely_scam",
+  "reasons": [
+    "They asked for an OTP. Your bank will never ask for one on a call.",
+    "They say they are your bank, but the number does not start with 1600."
+  ],
+  "nextStep": "Hang up and call the number printed on your card."
+}

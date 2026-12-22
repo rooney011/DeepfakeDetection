@@ -1,8 +1,8 @@
 # DeepfakeDetection: backend build plan
 
-This file is for Claude Code. It covers everything except the screens. The screens are being designed separately and will arrive as `DESIGN.md`. `CLAUDE.md` explains the whole project. Where the two disagree, `CLAUDE.md` wins.
+This file is for Claude Code. It covers everything except the screens. Pavan designs the screens and builds the whole frontend (`web/`) himself. `CLAUDE.md` explains the whole project. Where the two disagree, `CLAUDE.md` wins.
 
-**Do not design or style any screen until `DESIGN.md` exists.** For testing, use plain unstyled pages under `web/app/dev/`.
+**Claude Code does no frontend work: no pages, no screens, no styling, nothing in `web/`.** Write the engine as code that Pavan's pages call.
 
 ## 1. What we are building
 
@@ -14,7 +14,7 @@ An app that helps a person decide whether to trust a photo, a voice, a video or 
 
 An agent picks one test at a time, reads the result, and decides whether to run another or stop.
 
-Event: 20-hour hackathon, PS-CYBER-02. Build order: photo, live check, caller check, voice, then video. If we fall behind, drop video first.
+Event: 20-hour hackathon, PS-CYBER-02. Build order: photo, live check, caller check, voice, then video. If we fall behind, drop video first. Voice moved to next steps at the 9 pm checkpoint on 22 December (no recordings of our own voices), and video waits with it.
 
 ## 2. Rules for every session
 
@@ -46,7 +46,7 @@ All four scripts were run and work.
 DeepfakeDetection/
   contract/     shared types and sample results      Step 0 only, then frozen
   engine/       agent, rules, report (TypeScript)    Lane A
-  web/          Next.js app                          Lane A: lib/ and app/dev/. Screens later, from DESIGN.md
+  web/          Next.js app                          Pavan only. Claude Code does not edit it
   server/       FastAPI: voice, face, video, rooms   Lane B
   android/      call pop-up app (Kotlin)             Lane C
   training/     tuning scripts                       whoever tunes the model
@@ -55,8 +55,10 @@ DeepfakeDetection/
 
 ## 5. Step 0: foundation (one session, before any lane starts)
 
+**Done on 22 December.** Pavan adds `web` to the npm workspaces when he creates it.
+
 1. `git init`. Add `models/`, `node_modules/`, `.venv/`, `.env*`, `.claude/worktrees/`, `*.npz` and media files to `.gitignore`. Add a `.worktreeinclude` that lists `models/photo_model_int8.onnx` and `.env.local`, so every worktree gets them.
-2. Create the folders above. npm workspaces for `contract`, `engine` and `web`. Next.js with TypeScript and Tailwind, Vitest for tests.
+2. Create the folders above. npm workspaces for `contract` and `engine`, Vitest for tests. No Next.js: `web/` is Pavan's.
 3. Write `contract/` exactly as below, plus one sample file for each answer.
 4. Commit to `main`. After that, `contract/` is frozen.
 
@@ -130,7 +132,7 @@ Everything here must run in the browser with no network.
 - If the first answer was above 0.8 and the second is below 0.6, the sign does not hold. Report `not_useful`.
 
 ### Quality check
-- Shortest side, blur (variance of the Laplacian), and JPEG block strength. Below 200 px on the shortest side, or very blurred, give `not_useful` and ask for the original.
+- Shortest side, blur (width of the strong edges on the 256-pixel copy, `engine/src/photo/quality.ts`; a smooth scene with few edges is not judged), and JPEG block strength (only adds a sentence, never blocks). Below 200 px on the shortest side, or very blurred, give `not_useful` and ask for the original.
 
 ### Origin check
 - Read C2PA and EXIF. A valid AI-generated label is a strong sign. **Missing data means nothing** and must not change the likelihood.
@@ -169,7 +171,7 @@ In our photo test these limits gave a clear answer on about 2 of 3 original phot
 ### Report
 - SHA-256 of the original file with Web Crypto. Sentences come from fixed templates in English, Telugu and Hindi. Ask a Telugu and a Hindi speaker on the team to check them.
 
-**Lane A is done when** `web/app/dev/` can take a photo with the network off and print a full `Report`, and the tests cover every rule above.
+**Lane A is done when** the engine turns a photo into a full `Report` with the network off, and the tests cover every rule above. Pavan's pages call the engine. Lane A builds no page.
 
 ## 7. Lane B: model server (Python, FastAPI)
 
@@ -264,7 +266,7 @@ Do not quote anything for the live check until it has run on our own sessions.
 | 5:00 pm | Step 0 is on `main` | Nobody starts a lane |
 | 6:30 pm | Photo test runs in the phone's browser | Run it on the server, drop the offline claim |
 | 7:30 pm | Android pop-up appears on a real call | Use the notification |
-| 9:00 pm | Voice test answers on our own voices | Move voice to next steps |
+| 9:00 pm | Voice test answers on our own voices | Move voice to next steps (**done**, 22 Dec) |
 | 10:00 pm | Live check records both people | Prepare a recorded session |
 | 12:00 am | Everything works together with the real screens | Drop video |
 | 3:00 am | No new features after this | |

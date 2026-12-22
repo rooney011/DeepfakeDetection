@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Face search (dev)</title></head>
+<body>
+<h1>Face search (dev only)</h1>
+<p>Plain test page. Not part of the product. Pick photos: each line says whether a face was found, where, and how long the search took, then runs checkPhoto on the phone only (no server).</p>
+<p><input type="file" id="files" accept="image/*" multiple></p>
+<pre id="status">Loading the face finder and the photo model...</pre>
+<pre id="lines"></pre>
+<pre id="report"></pre>
+<script type="module" src="./face.ts"></script>
+</body>
+</html>

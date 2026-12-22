@@ -1,193 +1,98 @@
-import type { Answer, Kind, Report, Step, TestId, TestResult } from "@deepfake/contract";
-import { ANSWER_THRESHOLDS, PRIOR_LIKELIHOOD, TEST_POLICIES } from "./thresholds";
+// Evidence engine: turns test results into one likelihood (CLAUDE.md section 5).
 
-const EPSILON = 1e-6;
+import type { Kind, TestId, TestResult } from "@dfd/contract";
+import { type Channel, PROBABILITY_FLOOR, SIGN, STABILITY, START_LIKELIHOOD, TESTS } from "./thresholds";
 
-export function clampProbability(p: number): number {
-  if (!Number.isFinite(p)) return PRIOR_LIKELIHOOD;
-  return Math.min(1 - EPSILON, Math.max(EPSILON, p));
+export const logit = (p: number): number => {
+  const q = Math.min(1 - PROBABILITY_FLOOR, Math.max(PROBABILITY_FLOOR, p));
+  return Math.log(q / (1 - q));
+};
+
+export const sigmoid = (z: number): number => 1 / (1 + Math.exp(-z));
+
+export const findResult = (results: readonly TestResult[], id: TestId): TestResult | undefined =>
+  results.find((r) => r.id === id);
+
+/** A result that can count as evidence: it finished, it is useful, and it has a probability. */
+export type UsableResult = TestResult & { probability: number };
+export const isUsable = (r: TestResult | undefined): r is UsableResult =>
+  r !== undefined && r.status === "done" && r.sign !== "not_useful" && r.probability !== null;
+
+/** For tests that produce a calibrated probability and need a sign to go with it. */
+export function signFor(probability: number): TestResult["sign"] {
+  if (probability >= SIGN.strongAt) return "strong_fake";
+  if (probability >= SIGN.weakAt) return "weak_fake";
+  return "none";
 }
 
-export function logit(p: number): number {
-  const c = clampProbability(p);
-  return Math.log(c / (1 - c));
+export type StabilityStatus = "held" | "broke" | "not_checked";
+
+/**
+ * Whether the photo sign survived a small change. Reads the stability score even when the
+ * stability result says not_useful, because that is how it reports a broken sign.
+ */
+export function stabilityStatus(results: readonly TestResult[]): StabilityStatus {
+  const photo = findResult(results, "photo");
+  const stability = findResult(results, "stability");
+  if (!isUsable(photo) || photo.probability <= STABILITY.firstAbove) return "not_checked";
+  if (stability?.status !== "done" || stability.probability === null) return "not_checked";
+  return stability.probability < STABILITY.secondBelow ? "broke" : "held";
 }
 
-export function sigmoid(z: number): number {
-  if (!Number.isFinite(z)) return PRIOR_LIKELIHOOD;
-  if (z >= 0) {
-    const ez = Math.exp(-z);
-    return 1 / (1 + ez);
+export interface Contribution {
+  test: TestId;
+  channel: Channel;
+  logOdds: number;
+}
+
+/** Log-odds each useful test adds, times its weight. A broken stability test cancels the photo sign. */
+export function contributions(results: readonly TestResult[]): Contribution[] {
+  const photoCancelled = stabilityStatus(results) === "broke";
+  const out: Contribution[] = [];
+  for (const r of results) {
+    const spec = TESTS[r.id];
+    if (spec.weight === 0 || !isUsable(r)) continue;
+    if (r.id === "photo" && photoCancelled) continue;
+    out.push({ test: r.id, channel: spec.channel, logOdds: spec.weight * logit(r.probability) });
   }
-  const ez = Math.exp(z);
-  return ez / (1 + ez);
+  return out;
+}
+
+/** Likelihood from one channel's tests, starting at 50%. */
+export function channelLikelihood(results: readonly TestResult[], channel: Channel): number {
+  const sum = contributions(results)
+    .filter((c) => c.channel === channel)
+    .reduce((total, c) => total + c.logOdds, logit(START_LIKELIHOOD));
+  return sigmoid(sum);
+}
+
+/** The channels a kind of check covers: those of every test that applies to it. A video has picture and sound. */
+export function channelsFor(kind: Kind): Channel[] {
+  const channels = new Set<Channel>();
+  for (const spec of Object.values(TESTS)) if (spec.kinds.includes(kind)) channels.add(spec.channel);
+  return [...channels];
 }
 
 /**
- * Returns true when a stability test ran and invalidated the photo sign.
+ * The report's likelihood: the highest channel, or 50% before any evidence.
+ * Given the kind of check, every channel that kind covers counts, and a channel with no evidence stays at 50%.
+ * So a low voice score cannot clear a video whose frames nothing has scored (CLAUDE.md section 5).
  */
-export function isPhotoCancelledByStability(results: readonly TestResult[]): boolean {
-  return results.some((r) => r.id === "stability" && r.status === "done" && r.sign === "not_useful");
+export function combinedLikelihood(results: readonly TestResult[], kind?: Kind): number {
+  const channels = new Set(contributions(results).map((c) => c.channel));
+  if (kind !== undefined) for (const channel of channelsFor(kind)) channels.add(channel);
+  if (channels.size === 0) return START_LIKELIHOOD;
+  return Math.max(...[...channels].map((channel) => channelLikelihood(results, channel)));
 }
 
-/**
- * Combines calibrated test probabilities in log-odds space starting from 50%.
- * - Stability only confirms or cancels the photo sign; it never adds its own evidence.
- * - Tests with status !== "done", sign === "not_useful", or probability === null do not change likelihood.
- */
-export function combineLikelihood(results: readonly TestResult[]): number {
-  const photoCancelled = isPhotoCancelledByStability(results);
-  let logOdds = logit(PRIOR_LIKELIHOOD);
-
-  for (const result of results) {
-    if (result.status !== "done") continue;
-    if (result.sign === "not_useful") continue;
-    if (result.probability === null) continue;
-    if (result.id === "stability") continue;
-    if (result.id === "photo" && photoCancelled) continue;
-
-    const weight = TEST_POLICIES[result.id].weight;
-    if (weight === 0) continue;
-
-    logOdds += logit(result.probability) * weight;
-  }
-
-  return Number(sigmoid(logOdds).toFixed(4));
-}
-
-export function countAgreeingFakeTests(results: readonly TestResult[]): number {
-  const photoCancelled = isPhotoCancelledByStability(results);
-  const agreeing = new Set<TestId>();
-
-  for (const result of results) {
-    if (result.status !== "done") continue;
-    if (result.sign === "not_useful") continue;
-    if (result.id === "photo" && photoCancelled) continue;
-
-    if (result.id === "stability") {
-      const photo = results.find((r) => r.id === "photo");
-      const photoFake =
-        photo &&
-        photo.status === "done" &&
-        !photoCancelled &&
-        (photo.sign === "strong_fake" || photo.sign === "weak_fake");
-      if (photoFake && result.probability !== null && result.probability >= ANSWER_THRESHOLDS.agreeingFakeMinProbability) {
-        agreeing.add("stability");
-      }
-      continue;
-    }
-
-    if (result.sign === "strong_fake" || result.sign === "weak_fake") {
-      agreeing.add(result.id);
-    }
-  }
-
-  return agreeing.size;
-}
-
-export interface DecisionContext {
-  kind: Kind;
-  steps: readonly Step[];
-  allApplicableRan: boolean;
-  hasFace?: boolean;
-  serverConsentRefused?: boolean;
-}
-
-export interface AnswerDecision {
-  answer: Answer;
-  likelihood: number;
-  manipulation: Report["manipulation"];
-  reasonKey:
-    | "likely_manipulated_photo"
-    | "likely_manipulated_face_swap"
-    | "likely_manipulated_voice"
-    | "likely_manipulated_general"
-    | "no_sign_found"
-    | "inconclusive_quality"
-    | "inconclusive_stability_failed"
-    | "inconclusive_face_server_refused"
-    | "inconclusive_live_refused"
-    | "inconclusive_mixed";
-}
-
-function detectManipulationType(results: readonly TestResult[]): Report["manipulation"] {
-  const photoCancelled = isPhotoCancelledByStability(results);
-  const fakeIds = new Set(
-    results
-      .filter((r) => r.status === "done" && (r.sign === "strong_fake" || r.sign === "weak_fake"))
-      .filter((r) => !(r.id === "photo" && photoCancelled))
-      .map((r) => r.id),
-  );
-
-  if (fakeIds.has("voice")) return "ai_voice";
-  if (fakeIds.has("face_swap") || fakeIds.has("live_turn") || fakeIds.has("live_hand")) {
-    return "face_swap";
-  }
-  if (fakeIds.has("photo") || fakeIds.has("origin")) return "ai_made_image";
-  return null;
-}
-
-export function decideAnswer(ctx: DecisionContext): AnswerDecision {
-  const results = ctx.steps.map((s) => s.result);
-  const likelihood = combineLikelihood(results);
-  const agreeingFakeCount = countAgreeingFakeTests(results);
-
-  if (likelihood >= ANSWER_THRESHOLDS.likelyManipulatedMin && agreeingFakeCount >= 2) {
-    const manipulation = detectManipulationType(results);
-    const reasonKey =
-      manipulation === "ai_made_image"
-        ? "likely_manipulated_photo"
-        : manipulation === "face_swap"
-          ? "likely_manipulated_face_swap"
-          : manipulation === "ai_voice"
-            ? "likely_manipulated_voice"
-            : "likely_manipulated_general";
-    return {
-      answer: "likely_manipulated",
-      likelihood,
-      manipulation,
-      reasonKey,
-    };
-  }
-
-  const qualityFailed = results.some(
-    (r) => r.id === "quality" && (r.status !== "done" || r.sign === "not_useful"),
-  );
-  const stabilityCancelled = isPhotoCancelledByStability(results);
-  const liveRefused = results.some(
-    (r) => (r.id === "live_turn" || r.id === "live_hand") && r.sign === "not_useful",
-  );
-  const faceBlockedNoSign = Boolean(ctx.hasFace && ctx.serverConsentRefused);
-
-  if (
-    ctx.allApplicableRan &&
-    likelihood <= ANSWER_THRESHOLDS.noSignFoundMax &&
-    !qualityFailed &&
-    !stabilityCancelled &&
-    !faceBlockedNoSign
-  ) {
-    return {
-      answer: "no_sign_found",
-      likelihood,
-      manipulation: null,
-      reasonKey: "no_sign_found",
-    };
-  }
-
-  const reasonKey = qualityFailed
-    ? "inconclusive_quality"
-    : stabilityCancelled
-      ? "inconclusive_stability_failed"
-      : faceBlockedNoSign
-        ? "inconclusive_face_server_refused"
-        : liveRefused
-          ? "inconclusive_live_refused"
-          : "inconclusive_mixed";
-
-  return {
-    answer: "inconclusive",
-    likelihood,
-    manipulation: null,
-    reasonKey,
-  };
+/** Tests that show a fake sign. If the photo shows one and the stability test held, stability counts too. */
+export function agreeingTests(results: readonly TestResult[]): TestId[] {
+  const stability = stabilityStatus(results);
+  const tests = results
+    .filter((r): r is UsableResult => TESTS[r.id].weight > 0 && isUsable(r))
+    .filter((r) => r.probability > 0.5 && (r.sign === "strong_fake" || r.sign === "weak_fake"))
+    .filter((r) => !(r.id === "photo" && stability === "broke"))
+    .map((r) => r.id);
+  if (stability === "held" && tests.includes("photo")) tests.push("stability");
+  return tests;
 }

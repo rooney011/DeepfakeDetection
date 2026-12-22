@@ -9,7 +9,7 @@ Everything a new Claude Code session needs to know about this project. `BUILD.md
 | Event | 20-hour hackathon, started on the morning of 22 December 2026 (India time) |
 | Problem statement | PS-CYBER-02, "Agentic AI for Deepfake Detection and Authenticity Verification" |
 | It asks for | Images, video and audio, in real time, with a likelihood and an authenticity report, able to run on edge devices such as phones |
-| Team | Heart Pirates: BVS Aneesh, Ch Vishal, G Pavan. Charan leads the build |
+| Team | Heart Pirates: BVS Aneesh, Ch Vishal, G Pavan. Charan leads the build. Vishal is fine-tuning the models. Pavan designs the screens and builds all the frontend |
 | Done | Pitch round, first judge review, first tuning of the photo model |
 | Now | Building the product |
 | Product name | Not decided. "Nijam" (Telugu for "truth") appears in a design draft as a placeholder only |
@@ -20,10 +20,22 @@ Everything a new Claude Code session needs to know about this project. `BUILD.md
 |---|---|
 | Photo model, tuned and calibrated | Ready: `models/photo_model_int8.onnx` |
 | Tuning scripts | Ready and tested: `training/` |
-| Voice model | Run once on 100 clips, not connected |
+| Shared result format and sample results | Ready: `contract/`, frozen |
+| Voice model | **Moved to next steps** at the 9 pm checkpoint (22 Dec): no recordings of our own voices yet. The server endpoint and the fitting tool stay; do not demo or quote voice results |
 | Face-swap model | Run once on 32 sample faces, not tuned, not trustworthy yet |
-| Live check, agent, evidence engine, report | Not started |
-| Website or app, server, Android pop-up | Not started |
+| Agent, evidence engine, caller rules, report in English | Ready and tested: `engine/`. Its limits are starting guesses, not yet fitted on our recordings. Reviewed and fixed on 22 Dec: "No sign" now needs the face-swap test whenever a face is present, a video cannot reach "No sign" from its sound alone, checks can be stopped, and pages get each step as it happens (`onStep`) |
+| Photo test in the browser | Works in desktop Chromium: preparation matches Python exactly, scores differ by up to 0.09 (0.14 on one 24 MP photo) because the int8 model behaves differently on each runtime. Big photos are now read in strips so an iPhone can open them, untried on an iPhone. Not yet tried on a phone |
+| Face finder and one-call photo check | Built: `engine/src/face/` finds faces in the browser (faces about 160 px or wider in a 4K photo), `checkPhoto()` in `engine/src/checks/` runs the whole photo check. One false face on a moon wallpaper on the GPU. Not tried on a phone |
+| Photo quality check | Blur is now judged by edge width, so smooth photos are no longer called "too blurred". Limits measured on 7 wallpapers and 3 public photos with simulated blur, not yet on phone photos |
+| Engine to server connection | Built in `engine/src/remote/`: face and voice tests, one request for a video, refuses without consent. Tested with a fake server and once against the local server. `server/run.sh` opens a public HTTPS address for phones; not yet run with a real tunnel |
+| Fitting tools | Built: `engine/scripts/fit-live.ts` (live check limits) and `server/scripts/fit_voice.py` (voice mapping). Tested on made-up numbers only: they wait for our recordings |
+| Model server | Built and running on the real weights. Voice: 3 of 4 example AI clips caught, 0 of 2 real clips flagged (the model's own training data, so an easy test), 6 to 8 s per clip on this laptop. Face: finds small faces too, about 2 s per photo, capped at a weak sign until tuned. Voice probability uses a placeholder mapping until fitted on our recordings, so every voice result is marked Sample (`VOICE_FITTED` in `server/app/thresholds.py`). Reviewed and fixed on 22 Dec: rooms work on the real server, uploads over 25 MB are refused before they are read, only JPEG, PNG, WEBP, GIF, BMP and AVIF photos are opened, leftover uploads are deleted at start, model code and weights pinned |
+| Live check analysis | Built in `engine/src/live/`: face and hand tracking, head turn from where the head rests, glitch counting, the hand move waits until the hand has left the face. The hand move counts only when the face is hidden (lost, or its picture changed) or glitches during the pass, so a hand found by mistake on a still face does not count (team decision, 22 Dec; limits measured on one synthetic clip, to fit on our recordings). The picture is compared only while the head's pose is within 5 degrees of the face it is compared with, so a head tilt is not a hidden face (review, 23 Dec). Known cost: a palm held over part of a tilted face may be asked for again; a full sweep counts. Stops after the first move when no face is seen. Runs in Chromium on a still face. Not yet tried with a real person or a real hand. Results marked Sample until fitted on our recordings |
+| Live call between two browsers | Built in `engine/src/call/`: WebRTC through the server's room, instructions shown on the other person's screen (only our own sentences). Two headless browsers connected over HTTPS through the dev server and the real model server. Not tried on phones. Without a TURN server both devices must be on the same Wi-Fi |
+| Telugu and Hindi report text | Draft in `engine/src/i18n/`, every sentence covered. **Not yet checked by a native speaker**, including the three answer labels |
+| Website and app screens | Pavan's Next.js screens merged on 22 Dec (PR #1: 9 website and 8 phone screens in `web/`). Wired to the engine and server on 22 Dec (`web/src/lib/`): photo check in the browser with no upload, voice and video through the server only with consent, reports saved on the device, live call and live check through `/api` (WebSocket included), caller check with the engine's rules (the pop-up's number is removed from the address bar at once), settings, and a photo check in airplane mode after one online visit. Tested in headless desktop Chromium on a production build against the real model server. Reviewed and fixed on 23 Dec: Hang up stops a camera that is still opening, broken join links never ask for the camera, Stop works while the model loads, a report link never shows another report, pages open when storage is blocked, "Sample" on the progress line, a fresh caller per link, a re-tuned model reaches airplane mode. The checker's camera is sent to the other person too, and the checker's screen says so (team decision, 23 Dec). "Sent to our server" shows only when a server test finished. Not tried on a phone, over HTTPS, or on Vercel. The pages' own words (progress lines, labels) are English only. PDF and Share are not connected |
+| Android call pop-up | Built on GitHub Actions (`.github/workflows/android.yml`): download the APK from the run, then `adb install -r app-debug.apk`. Signed with the team debug key in `android/debug.keystore` (password "android", not a secret), so later builds install over earlier ones; the first install after 22 Dec 10 pm needs `adb uninstall app.callcheck` once. Same 1600 rule as the engine, with unit tests. Not yet tried on a phone |
+| Guide for Pavan | `docs/ENGINE.md`: how pages call the engine, files to serve, rules a page must keep. The call, face finder and `checkPhoto()` sections are still to be added |
 | Visual design | Drafts only, **nothing approved** (section 12) |
 
 Update this table whenever something changes.
@@ -81,9 +93,9 @@ Finish each row before starting the next.
 | 1 | **Photo check:** quality check, photo test, stability test, all in the browser with no upload | A phone in airplane mode gives a full report |
 | 2 | **Live check:** link, head turn, hand across the face, likelihood after each step | A real person and a swapped face give clearly different scores |
 | 3 | **Caller check:** three questions, rules, Android pop-up | The pop-up appears on a real call from an unknown number |
-| 4 | **Voice check:** AI voices in Telugu, Hindi, Tamil and English | Our own voices and AI copies of them are told apart |
+| 4, moved to next steps | **Voice check:** AI voices in Telugu, Hindi, Tamil and English | Our own voices and AI copies of them are told apart. Moved at the 9 pm checkpoint on 22 Dec because we had no recordings. Comes back when someone records |
 | 5 | **Report:** answer, likelihood, step log, next step, SHA-256, PDF | Someone new understands it without help |
-| 6 | **Video check:** sampled frames and sound, scored separately | A real face with a fake voice is caught |
+| 6 | **Video check:** sampled frames and sound, scored separately | A real face with a fake voice is caught. Needs the voice check, so it waits with it |
 | 7 | **Extras:** face-swap test, origin check (C2PA), Telugu and Hindi text, spoken digits challenge | Only if 1 to 6 work |
 | Later | Lip-sync check, known-voice match, kit for video KYC | After the hackathon |
 
@@ -113,13 +125,15 @@ A small decision policy in TypeScript, not a chatbot and not LangGraph.
 
 - Usefulness of a test = `p * (1 - p) * strength / (seconds + 0.5)`, where `p` is the current likelihood.
 - Run the most useful test that applies and is allowed. Record a step with a plain reason. Repeat.
-- Stop when a rule gives an answer, no useful test is left, or 30 seconds have passed.
+- Stop when a rule gives an answer, no useful test is left, or 30 seconds have passed (60 for a live check, because each move waits 10 seconds and asks once more).
 
 ### The evidence engine
 - Start at 50%. Add the log-odds of each useful test times its weight.
 - The stability test only confirms or cancels the photo sign. It is not separate evidence.
+- Picture and sound are scored separately, and the higher one is the likelihood, so a real face cannot hide a fake voice.
 - `likely_manipulated`: likelihood 0.90 or more **and** a second test agrees. For a photo, passing the stability test counts as the second.
-- `no_sign_found`: every test that applies was run, and likelihood is 0.10 or less. Not allowed when a face is present and the server was refused.
+- `no_sign_found`: every test that applies was run, and likelihood is 0.10 or less. Not allowed when a face is present and the face-swap test did not run (refused, failed or missing). A photo longer than 3:1 with no face found counts as having a face (team decision, 22 Dec: the face search is less sure on long screenshots).
+- Live check: if the other person leaves before the check ends, the answer is `inconclusive` and the reason treats it as a warning, as with a refusal (section 15). A dropped connection reads as a connection problem instead.
 - Everything else is `inconclusive`.
 - Keep all limits in one file, `engine/src/thresholds.ts`.
 
@@ -128,6 +142,8 @@ A small decision policy in TypeScript, not a chatbot and not LangGraph.
 - Their details do not match the user's own bank app: `likely_scam`.
 - Says they are a bank, but the number does not start with 1600: a warning. Commercial banks had to move service calls to 1600 numbers by 1 January 2026 ([TRAI](https://trai.gov.in/sites/default/files/2025-11/PR_No.135of2025.pdf)).
 - Everything else: `cannot_confirm`. Correct details prove nothing, because some scammers already know them.
+- Asked for money, to open a link or to stay on the call, or says they are police: add a warning. It does not change the answer.
+- The Android pop-up passes the number in the link after `#`. The caller page reads it once, removes it from the address bar at once, and never stores or logs it.
 - The next step is always to hang up and call the number printed on the card.
 
 ### What phones allow
@@ -161,9 +177,9 @@ DeepfakeDetection/
   BUILD.md      engineering steps, shared types, checks
   models/       exists: photo_model_int8.onnx, photo_results.json
   training/     exists: tuning scripts
-  contract/     planned: shared types and sample results
-  engine/       planned: agent, evidence engine, rules, report
-  web/          planned: Next.js app
+  contract/     exists: shared types and sample results, frozen
+  engine/       exists: agent, evidence engine, rules, report
+  web/          exists: Next.js app. Pavan owns the screens and their look
   server/       planned: FastAPI, voice, face, video, rooms
   android/      planned: call pop-up
   data/         planned: real/ and fake/<generator>/, never in git
@@ -225,7 +241,7 @@ Photo model, 600 public photos (Defactify), half real and half AI-made. Average 
 | Photo, about 6,000 | Public photos plus about 300 from our own phones | Six AI generators |
 | Face swap | Our own faces | DeepFakeFace plus swaps of our own team |
 | Voice | FLEURS in Telugu, Hindi and English, plus our own recordings | IndicSynth plus AI copies of our own voices |
-| Live | Our team doing each move | Our team wearing a swapped face. 72 short sessions in all |
+| Live | Our team doing each move | Our team wearing a swapped face. 72 short sessions in all. Include fingers resting on the cheek without hiding the face, and a face that comes back late after the hand. Save each with "Save frames" on the call page (`?label=real` or `?label=swapped`) |
 
 - Keep every copy of the same picture in the same part: training, calibration or test.
 - Leave one generator out of training and test on it.
@@ -248,11 +264,59 @@ python tune_photo_model.py features.npz --out ../models  # seconds, prints every
 
 Tuning overwrites the files in `models/`. Copy the old ones first.
 
+```bash
+# from the project folder (needs Node 20 or newer)
+npm install
+npm test            # tests in every package
+npm run typecheck   # TypeScript check in every package
+npm run samples -w @dfd/contract   # rewrite contract/samples/*.json after editing contract/src/samples.ts
+```
+
+```bash
+# plain photo test page, dev only (never part of the product)
+npm run dev -w @dfd/dev                # http://localhost:5173/photo.html
+HTTPS=1 npm run dev -w @dfd/dev        # https://<laptop IP>:5173/photo.html for a phone on the same Wi-Fi
+# live check page: http://localhost:5173/live.html (needs dev/models/face_landmarker.task and hand_landmarker.task)
+# live call between two phones on the same Wi-Fi (model server running on port 8000; /api on the dev server is passed to it):
+HTTPS=1 npm run dev -w @dfd/dev -- --host   # phone A opens https://<laptop IP>:5173/call.html, phone B opens the #join= link it shows
+# face finder page: http://localhost:5173/face.html
+
+# model server setup: environment in ~/.venvs/dfd-server, model code in server/vendor/, weights in the Hugging Face cache
+bash server/setup.sh
+
+# run the server and its tests (from server/)
+~/.venvs/dfd-server/bin/uvicorn app.main:app --port 8000
+~/.venvs/dfd-server/bin/python -m pytest -q tests
+
+# server plus a public HTTPS address for phones (Ctrl+C stops both; anyone with the address can reach it)
+bash server/run.sh
+
+# fit the limits on our own recordings, then paste the printed lines into the thresholds files
+npx tsx engine/scripts/fit-live.ts data/live/real data/live/swapped        # live check
+cd server && ~/.venvs/dfd-server/bin/python scripts/fit_voice.py ../data/voice/real ../data/voice/fake   # voice
+```
+
+Packages export their TypeScript source directly, so the web app needs `transpilePackages: ["@dfd/contract", "@dfd/engine"]` in `next.config`.
+
+```bash
+# web app (from the project folder). predev/prebuild copy the engine files into web/public/engine-files first.
+# Airplane mode needs the service worker, which runs only in a production build (next start), on localhost or HTTPS:
+#   cd web && NEXT_DIST_DIR=.next-test npx next build && NEXT_DIST_DIR=.next-test npx next start -p 3200
+# Demo (team decision, 23 Dec): build with NEXT_PUBLIC_DFD_SERVER set to the one tunnel address, and do not change
+# the server in Settings on only one phone: the join link carries only the room code, so both phones must use the same server.
+# A build with its own NEXT_DIST_DIR rewrites web/tsconfig.json and web/next-env.d.ts: put them back before committing.
+npm run dev -w @dfd/web                    # http://localhost:3000, /api is passed to the model server on port 8000
+npm run dev -w @dfd/web -- --experimental-https -H 0.0.0.0   # https for phones on the same Wi-Fi
+npm run build -w @dfd/web
+```
+
 Add the commands for the web app, server and Android app here as soon as they exist.
 
 ## 12. Design status
 
-**Nothing is approved. Do not design or style anything until Charan says so.** Use plain pages for testing.
+**Nothing is approved. Do not design or style anything until Charan says so.**
+
+**Claude Code does no design work: no new screens, no styling, no visual changes.** Pavan turns the designs into the web app and the app screens. Since 22 Dec, at the team's request, Claude Code wires Pavan's screens to the engine and server (logic only, his look kept exactly, every visible change listed for him). `web/src/lib/` holds that wiring.
 
 - Rejected: three phone app directions (poster, camera, everyday).
 - Website first, app screens later.
@@ -276,8 +340,8 @@ This folder looks like it is on a Windows-formatted (NTFS) drive. If `npm instal
 
 1. **0 to 10 s:** put the phone in airplane mode.
 2. **10 to 30 s, photo:** scan a real photo we have already tested, then an AI-made one. Do not open with a judge's own photo.
-3. **30 to 50 s, voice:** go back online. A teammate's real voice note, then an AI copy of the same voice.
-4. **50 to 80 s, live:** a teammate joins the link wearing another teammate's face. Head turn, then hand across the face. The swap breaks on the big screen.
+3. **30 to 35 s:** go back online. Voice is in next steps (moved at the 9 pm checkpoint): say so in one sentence, do not demo it.
+4. **35 to 80 s, live:** a teammate joins the link wearing another teammate's face. Head turn, then hand across the face. The swap breaks on the big screen.
 5. **80 to 90 s:** the report opens. If there is time, show the caller pop-up.
 
 Keep a recorded live session as a backup, and say that it is recorded.

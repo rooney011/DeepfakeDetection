@@ -1,0 +1,8 @@
+{
+  "answer": "cannot_confirm",
+  "reasons": [
+    "They did not ask for an OTP, PIN or card number.",
+    "Their details match your bank app, but some scammers know these details too, so this proves nothing."
+  ],
+  "nextStep": "Hang up and call the number printed on your card."
+}

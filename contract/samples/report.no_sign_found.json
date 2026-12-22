@@ -1,0 +1,55 @@
+{
+  "id": "sample-no-sign-found",
+  "kind": "photo",
+  "createdAt": "2026-12-22T12:00:00.000Z",
+  "answer": "no_sign_found",
+  "likelihood": 0.06,
+  "manipulation": null,
+  "steps": [
+    {
+      "test": "quality",
+      "why": "First check that the photo is clear enough to test.",
+      "result": {
+        "id": "quality",
+        "source": "sample",
+        "status": "done",
+        "probability": null,
+        "sign": "none",
+        "finding": "The photo is sharp and large enough to check.",
+        "ms": 40
+      },
+      "likelihoodAfter": 0.5
+    },
+    {
+      "test": "photo",
+      "why": "The photo test is the most useful test for a photo, and it runs on this phone.",
+      "result": {
+        "id": "photo",
+        "source": "sample",
+        "status": "done",
+        "probability": 0.06,
+        "sign": "none",
+        "finding": "The photo test found no sign that this image was made by AI.",
+        "ms": 1800
+      },
+      "likelihoodAfter": 0.06
+    },
+    {
+      "test": "origin",
+      "why": "Look for a label that says where the photo came from.",
+      "result": {
+        "id": "origin",
+        "source": "sample",
+        "status": "done",
+        "probability": null,
+        "sign": "none",
+        "finding": "This photo has no label saying where it came from. That is common and means nothing on its own.",
+        "ms": 15
+      },
+      "likelihoodAfter": 0.06
+    }
+  ],
+  "reason": "Every test that applies to this photo found no sign of manipulation. No test can prove a photo is untouched.",
+  "nextStep": "If this photo asks you to send money or act fast, check with the person another way first.",
+  "sha256": "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf"
+}

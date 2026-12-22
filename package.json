@@ -1,15 +1,21 @@
 {
   "name": "deepfake-detection",
   "private": true,
+  "type": "module",
   "workspaces": [
     "contract",
     "engine",
+    "dev",
     "web"
   ],
   "scripts": {
-    "dev": "npm --workspace=web run dev",
-    "build": "npm --workspace=contract run typecheck && npm --workspace=engine run typecheck && npm --workspace=web run build",
-    "test": "npm --workspace=contract run test && npm --workspace=engine run test && npm --workspace=web run test",
-    "typecheck": "npm --workspace=contract run typecheck && npm --workspace=engine run typecheck && npm --workspace=web run typecheck"
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^4.1.12"
   }
 }

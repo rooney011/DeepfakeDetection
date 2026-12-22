@@ -1,3 +1,6 @@
+// Shared result format for the engine, the web app and the server.
+// Frozen after Step 0 (BUILD.md section 5). Ask before changing anything here.
+
 export type Kind = "photo" | "voice" | "video" | "live" | "caller";
 export type Answer = "likely_manipulated" | "no_sign_found" | "inconclusive";
 export type TestId =

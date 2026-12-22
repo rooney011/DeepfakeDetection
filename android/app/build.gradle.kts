@@ -3,46 +3,32 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val defaultWebBaseUrl = (project.findProperty("WEB_BASE_URL") as String?)
-    ?: "https://localhost:3000"
-
 android {
-    namespace = "com.deepfakedetection.callpopup"
+    namespace = "app.callcheck"
     compileSdk = 35
-
     defaultConfig {
-        applicationId = "com.deepfakedetection.callpopup"
+        applicationId = "app.callcheck"
         minSdk = 29
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
-
-        buildConfigField("String", "DEFAULT_WEB_BASE_URL", "\"$defaultWebBaseUrl\"")
+        versionName = "0.1"
     }
-
-    buildTypes {
-        release {
-            isMinifyEnabled = false
-        }
-    }
-
-    buildFeatures {
-        buildConfig = true
-    }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
-    kotlinOptions {
-        jvmTarget = "17"
+    kotlinOptions { jvmTarget = "17" }
+    // One team debug key in the repo (not a secret), so every CI build can be installed over the last with adb install -r.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 }
 
 dependencies {
-    implementation("androidx.activity:activity-ktx:1.9.3")
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.appcompat:appcompat:1.7.0")
     testImplementation("junit:junit:4.13.2")
 }

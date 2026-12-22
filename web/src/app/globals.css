@@ -1,0 +1,159 @@
+body {
+  margin: 0;
+  background: #000000;
+  color: #f4f4f5;
+}
+
+a {
+  color: #b4b4bb;
+  text-decoration: none;
+}
+
+a:hover {
+  color: #ffffff;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 2px solid #0BEBE9;
+  outline-offset: 2px;
+}
+
+.nav a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  min-height: 22px;
+}
+
+.nav a:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.nav svg,
+.ico {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.t {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: clip;
+  font-size: 14px;
+}
+
+.t th,
+.t td {
+  text-align: left;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  vertical-align: top;
+}
+
+.t thead th {
+  font-weight: 500;
+  font-size: 12px;
+  color: #9a9aa3;
+  letter-spacing: 0.02em;
+}
+
+.t tbody tr:last-child td,
+.t tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+.t tbody th {
+  font-weight: 500;
+  color: #f4f4f5;
+}
+
+.g,
+.s,
+.chip,
+.cta,
+.ib,
+.tab,
+.nav a,
+.t td,
+.t th {
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease, background 0.25s ease, color 0.2s ease;
+}
+
+.g:hover {
+  transform: translateY(-4px);
+  border-color: rgba(255, 255, 255, 0.28) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 20px 56px rgba(0, 0, 0, 0.5), 0 0 36px rgba(255, 255, 255, 0.16) !important;
+}
+
+.s:hover {
+  transform: translateY(-3px);
+}
+
+.chip:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.13) !important;
+  border-color: rgba(255, 255, 255, 0.3) !important;
+}
+
+.cta:hover {
+  transform: scale(1.05);
+}
+
+.ib:hover {
+  transform: scale(1.08);
+  background: rgba(255, 255, 255, 0.14) !important;
+}
+
+.tab:hover {
+  color: #ffffff !important;
+}
+
+.nav a:hover {
+  transform: translateX(3px);
+}
+
+.t tbody tr:hover td,
+.t tbody tr:hover th {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .g,
+  .s,
+  .chip,
+  .cta,
+  .ib,
+  .tab,
+  .nav a,
+  .t td,
+  .t th {
+    transition: none;
+  }
+
+  .g:hover,
+  .s:hover,
+  .chip:hover,
+  .cta:hover,
+  .ib:hover,
+  .nav a:hover {
+    transform: none;
+  }
+}

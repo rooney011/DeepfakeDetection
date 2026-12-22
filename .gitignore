@@ -8,19 +8,6 @@ features.npz.parts/
 .venv/
 .venv-train/
 node_modules/
-.claude/worktrees/
-.next/
-dist/
-*.tsbuildinfo
-web/public/ort/
-web/public/mediapipe/
-web/public/models/
-
-# Android / Gradle
-.gradle/
-android/build/
-android/app/build/
-android/local.properties
 
 # Recordings of people
 *.wav
@@ -36,9 +23,32 @@ android/local.properties
 __pycache__/
 *.pyc
 .pytest_cache/
-server/vendor/
 
 # Editors and OS
 .vscode/
 .idea/
 .DS_Store
+
+# Build output and tools
+.claude/worktrees/
+dist/
+.next/
+.next-*/
+web/public/engine-files/
+coverage/
+*.tsbuildinfo
+
+# Model server: cloned model code
+server/vendor/
+
+# Android build output
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+
+# Dev page model files
+dev/models/
+
+# Backup photos and screen recordings for the demo day (public dataset photos, app recordings). Not in git.
+backup/

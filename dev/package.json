@@ -1,0 +1,17 @@
+{
+  "name": "@dfd/dev",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Throwaway plain test pages for checking the engine in a real browser. Never part of the product.",
+  "scripts": {
+    "dev": "vite --host"
+  },
+  "dependencies": {
+    "@dfd/engine": "*"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
+    "vite": "^8.4.5"
+  }
+}

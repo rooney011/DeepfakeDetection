@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Photo test (dev)</title></head>
+<body>
+<h1>Photo test (dev only)</h1>
+<p>Plain test page. Not part of the product. Compare each line with <code>python training/check_photo.py models/photo_model_int8.onnx photo.jpg</code>. They must agree within 0.05.</p>
+<p><label><input type="checkbox" id="face"> Photo has a face</label> <label><input type="checkbox" id="consent"> Allow server</label></p>
+<p><input type="file" id="files" accept="image/*" multiple></p>
+<pre id="status">Loading the photo model...</pre>
+<pre id="lines"></pre>
+<pre id="report"></pre>
+<script type="module" src="./photo.ts"></script>
+</body>
+</html>

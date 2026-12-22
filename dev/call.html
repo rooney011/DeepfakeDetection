@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Live check over a call (dev)</title></head>
+<body>
+<h1>Live check over a call (dev only)</h1>
+<p>Plain test page. Not part of the product. Open it once to start a room (you run the check), then open the link below on the other device (they are checked). Results are marked Sample until the limits are fitted.</p>
+<p>Server: <code id="server"></code>. Add <code>?server=https://...</code> to use another one.</p>
+<p>Link for the other person: <a id="link"></a></p>
+<p>State: <b id="state">opening</b></p>
+<p><button id="start" disabled>Start live check</button> <button id="hangup">Hang up</button></p>
+<h2 id="say"></h2>
+<p id="check"></p>
+<p><video id="remote" autoplay playsinline muted width="480"></video> <video id="local" autoplay playsinline muted width="160"></video></p>
+<pre id="steps"></pre>
+<pre id="report"></pre>
+<script type="module" src="./call.ts"></script>
+</body>
+</html>
