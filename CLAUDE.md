@@ -23,7 +23,8 @@ Everything a new Claude Code session needs to know about this project. `BUILD.md
 | Shared result format and sample results | Ready: `contract/`, frozen |
 | Voice model | Run once on 100 clips, not connected |
 | Face-swap model | Run once on 32 sample faces, not tuned, not trustworthy yet |
-| Live check, agent, evidence engine, report | Not started |
+| Agent, evidence engine, caller rules, report in English | Ready and tested: `engine/`. Its limits are starting guesses, not yet fitted on our recordings |
+| Live check, Telugu and Hindi report text | Not started |
 | Website and app screens | Pavan: designs in progress |
 | Server, Android pop-up | Not started |
 | Visual design | Drafts only, **nothing approved** (section 12) |
@@ -120,6 +121,7 @@ A small decision policy in TypeScript, not a chatbot and not LangGraph.
 ### The evidence engine
 - Start at 50%. Add the log-odds of each useful test times its weight.
 - The stability test only confirms or cancels the photo sign. It is not separate evidence.
+- Picture and sound are scored separately, and the higher one is the likelihood, so a real face cannot hide a fake voice.
 - `likely_manipulated`: likelihood 0.90 or more **and** a second test agrees. For a photo, passing the stability test counts as the second.
 - `no_sign_found`: every test that applies was run, and likelihood is 0.10 or less. Not allowed when a face is present and the server was refused.
 - Everything else is `inconclusive`.
@@ -130,6 +132,7 @@ A small decision policy in TypeScript, not a chatbot and not LangGraph.
 - Their details do not match the user's own bank app: `likely_scam`.
 - Says they are a bank, but the number does not start with 1600: a warning. Commercial banks had to move service calls to 1600 numbers by 1 January 2026 ([TRAI](https://trai.gov.in/sites/default/files/2025-11/PR_No.135of2025.pdf)).
 - Everything else: `cannot_confirm`. Correct details prove nothing, because some scammers already know them.
+- Asked for money, to open a link or to stay on the call, or says they are police: add a warning. It does not change the answer.
 - The next step is always to hang up and call the number printed on the card.
 
 ### What phones allow
@@ -164,7 +167,7 @@ DeepfakeDetection/
   models/       exists: photo_model_int8.onnx, photo_results.json
   training/     exists: tuning scripts
   contract/     exists: shared types and sample results, frozen
-  engine/       exists, empty: agent, evidence engine, rules, report
+  engine/       exists: agent, evidence engine, rules, report
   web/          planned: Next.js app, built by Pavan only
   server/       planned: FastAPI, voice, face, video, rooms
   android/      planned: call pop-up

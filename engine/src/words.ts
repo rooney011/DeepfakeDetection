@@ -1,0 +1,130 @@
+// Every sentence the engine writes, in plain English. Fixed templates: no AI writes these.
+// Telugu and Hindi come later, checked by a speaker on the team (BUILD.md, Report).
+
+import type { Kind, Report, TestId } from "@dfd/contract";
+import type { Cause } from "./answer";
+
+export type CheckKind = Exclude<Kind, "caller">;
+
+const thing: Record<CheckKind, string> = {
+  photo: "photo",
+  voice: "voice note",
+  video: "video",
+  live: "call",
+};
+
+export function whyText(test: TestId, kind: CheckKind): string {
+  switch (test) {
+    case "quality":
+      return `First check that the ${thing[kind]} is clear enough to test.`;
+    case "photo":
+      return "The photo test is the most useful test now, and it runs on this phone.";
+    case "stability":
+      return "Check that a small change to the photo does not flip the answer.";
+    case "origin":
+      return `Look for a label that says where the ${thing[kind]} came from.`;
+    case "live_look":
+      return "Learn how this person's face looks when they face the camera.";
+    case "live_turn":
+      return "Ask for a head turn. A swapped face often breaks when the head turns.";
+    case "live_hand":
+      return "Ask for a hand across the face. A swapped face is often drawn over the fingers.";
+    case "face_swap":
+      return `There is a face in the ${thing[kind]}, so a face-swap test helps.`;
+    case "voice":
+      return "Check the voice for signs that it was made by AI.";
+  }
+}
+
+export const consentWhy = (kind: CheckKind): string =>
+  `This test would help, but it sends the ${thing[kind]} to our server, and you did not allow that.`;
+
+export const consentFinding = (kind: CheckKind): string =>
+  `Skipped. This test sends the ${thing[kind]} to our server, and you did not allow that.`;
+
+export const failedFinding = "This test could not finish.";
+export const badResultFinding = "This test gave a result we cannot use.";
+export const timeoutFinding = "This test took too long and was stopped.";
+
+const confirmedReason: Record<NonNullable<Report["manipulation"]> | "unknown", string> = {
+  ai_made_image: "Strong signs that this image was made by AI, and a second test agreed.",
+  face_swap: "Strong signs of a swapped face, and a second test agreed.",
+  ai_voice: "Strong signs that this voice was made by AI, and a second test agreed.",
+  unknown: "Strong signs of manipulation, and a second test agreed.",
+};
+
+export function reasonText(cause: Cause, kind: CheckKind, manipulation: Report["manipulation"]): string {
+  switch (cause) {
+    case "confirmed":
+      return confirmedReason[manipulation ?? "unknown"];
+    case "all_clear":
+      return "Every test that applies found no sign of manipulation. No test can prove that nothing was changed.";
+    case "poor_quality":
+      return `The ${thing[kind]} is too small or too blurred to test well.`;
+    case "instructions_not_followed":
+      return "The person did not follow the instructions. That is a warning, not proof.";
+    case "needs_consent":
+      return `A test that could help needs your permission to send the ${thing[kind]} to our server.`;
+    case "no_second_test":
+      return "One test found strong signs of manipulation, but no second test could confirm it.";
+    case "tests_failed":
+      return "Some tests could not finish, so there is not enough to go on.";
+    case "out_of_time":
+      return "The check ran out of time before it found a clear answer.";
+    case "nothing_ran":
+      return `No test could run on this ${thing[kind]}.`;
+    case "mixed":
+      return "The tests found no clear sign either way.";
+  }
+}
+
+export function nextStepText(cause: Cause, kind: CheckKind): string {
+  switch (cause) {
+    case "confirmed":
+      return kind === "live"
+        ? "End the call. Do not send money or share anything. Contact the person on a number you already know."
+        : "Do not forward it or act on it. Ask the sender where it came from.";
+    case "all_clear":
+      return "If it asks you to send money or act fast, still check with the person another way first.";
+    case "poor_quality":
+      return "Ask the sender for the original file, then check again.";
+    case "instructions_not_followed":
+      return "Do not act on anything from this call until you can check with the person another way.";
+    case "needs_consent":
+      return "Allow the server test, or ask the person to join a live check.";
+    case "no_second_test":
+      return kind === "live"
+        ? "Run the live check again, or contact the person on a number you already know."
+        : "Ask where it came from, or ask the person to join a live check.";
+    case "tests_failed":
+      return "Check your connection and try again.";
+    case "out_of_time":
+      return "Try again. If it keeps happening, check with the person another way.";
+    case "nothing_ran":
+      return "Try a different file, or check with the person another way.";
+    case "mixed":
+      return "Check with the person another way, such as calling a number you already know.";
+  }
+}
+
+// Caller check. Never names the caller's number, and never says a caller is genuine.
+
+export const callerWords = {
+  asked: {
+    otp: "They asked for an OTP. Your bank will never ask for one on a call.",
+    cvv_or_pin: "They asked for your CVV or PIN. Your bank will never ask for these.",
+    card_number: "They asked for your card number. Your bank will never ask for it on a call.",
+    install_app: "They asked you to install an app. Scammers use apps to take control of your phone.",
+  },
+  detailsDoNotMatch: "Their details do not match your bank app.",
+  notBankNumber: "They say they are your bank, but the number does not start with 1600. Banks in India must make service calls from 1600 numbers.",
+  warnings: {
+    money: "They asked you to send money. Do not send any until you have checked.",
+    open_link: "They asked you to open a link. Do not open it.",
+    stay_on_call: "They asked you to stay on the call. Scammers do this so you cannot check. You can hang up.",
+  },
+  police: "Police and government officers do not arrest anyone or ask for money over a phone or video call.",
+  detailsMatchProveNothing: "Their details match your bank app, but some scammers know these details too, so this proves nothing.",
+  nothingProves: "Nothing they said proves who they are.",
+  nextStep: "Hang up and call the number printed on your card.",
+} as const;
