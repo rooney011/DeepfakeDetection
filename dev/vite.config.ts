@@ -1,6 +1,8 @@
 // Throwaway dev server for checking the engine in a real browser. Never part of the product.
 //   npm run dev -w @dfd/dev           http, for this laptop
 //   HTTPS=1 npm run dev -w @dfd/dev   https with a self-signed certificate, for a phone on the same Wi-Fi
+// /api/... is passed to the model server on this laptop (port 8000, or DFD_SERVER), WebSocket rooms included,
+// so a phone on the same Wi-Fi reaches the server through this page's own https address, with no tunnel.
 import basicSsl from "@vitejs/plugin-basic-ssl";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
@@ -40,7 +42,17 @@ function projectFiles(): Plugin {
 
 export default defineConfig({
   plugins: [projectFiles(), ...(process.env.HTTPS ? [basicSsl()] : [])],
-  server: { headers: isolation, fs: { allow: [root] } },
+  server: {
+    headers: isolation,
+    fs: { allow: [root] },
+    proxy: {
+      "/api": {
+        target: process.env.DFD_SERVER ?? "http://127.0.0.1:8000",
+        ws: true,
+        rewrite: (path) => path.replace(/^\/api/, ""),
+      },
+    },
+  },
   optimizeDeps: { exclude: ["onnxruntime-web"] },
   worker: { format: "es" },
 });

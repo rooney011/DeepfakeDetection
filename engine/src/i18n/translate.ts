@@ -71,6 +71,17 @@ export function translate(sentence: string, lang: Lang): string {
   return parts.map((part, i) => said[i] ?? part).join(" ");
 }
 
+/**
+ * True when the text has Telugu and Hindi entries: as a whole, or for every sentence in it. Only such text may
+ * go into a PlainError (errors.ts), for example a server message the client passes on.
+ */
+export function canTranslate(text: string): boolean {
+  if (text.trim() === "") return false;
+  return Object.values(TABLES).every(
+    (table) => lookUp(table, text) !== undefined || text.split(SENTENCE_END).every((part) => lookUp(table, part) !== undefined),
+  );
+}
+
 /** The same report with its reason, next step, step reasons, findings and caller words translated. */
 export function translateReport(report: Report, lang: Lang): Report {
   const { caller, ...rest } = report;

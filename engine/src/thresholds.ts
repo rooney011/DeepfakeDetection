@@ -161,4 +161,8 @@ export const LIVE = {
   glitchSlope: 20,
   /** The hand move ends only after this many frames in a row show the face again with no hand on it. Starting guess. */
   handClearFrames: 3,
+  /** A hand covers the face when at least this share of its points lie inside the face box. Starting guess. */
+  handShare: 0.3,
+  /** After the turn, the head counts as back when it is within this many degrees of where it rested. Starting guess. */
+  backDegrees: 10,
 } as const;

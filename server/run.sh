@@ -67,7 +67,9 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 say "Starting the model server on port $PORT (the models load in the background)"
-(cd "$HERE" && exec "$VENV/bin/uvicorn" app.main:app --host 127.0.0.1 --port "$PORT") &
+# --timeout-graceful-shutdown: a check still running after 5 s is cut off, so the server stops cleanly (and deletes its
+# temp folder) before stop() below forces it after 10 s.
+(cd "$HERE" && exec "$VENV/bin/uvicorn" app.main:app --host 127.0.0.1 --port "$PORT" --timeout-graceful-shutdown 5) &
 SERVER_PID=$!
 
 for _ in $(seq 120); do

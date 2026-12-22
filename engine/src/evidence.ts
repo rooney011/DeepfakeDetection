@@ -1,6 +1,6 @@
 // Evidence engine: turns test results into one likelihood (CLAUDE.md section 5).
 
-import type { TestId, TestResult } from "@dfd/contract";
+import type { Kind, TestId, TestResult } from "@dfd/contract";
 import { type Channel, PROBABILITY_FLOOR, SIGN, STABILITY, START_LIKELIHOOD, TESTS } from "./thresholds";
 
 export const logit = (p: number): number => {
@@ -66,9 +66,21 @@ export function channelLikelihood(results: readonly TestResult[], channel: Chann
   return sigmoid(sum);
 }
 
-/** The report's likelihood: the highest channel, or 50% before any evidence. */
-export function combinedLikelihood(results: readonly TestResult[]): number {
+/** The channels a kind of check covers: those of every test that applies to it. A video has picture and sound. */
+export function channelsFor(kind: Kind): Channel[] {
+  const channels = new Set<Channel>();
+  for (const spec of Object.values(TESTS)) if (spec.kinds.includes(kind)) channels.add(spec.channel);
+  return [...channels];
+}
+
+/**
+ * The report's likelihood: the highest channel, or 50% before any evidence.
+ * Given the kind of check, every channel that kind covers counts, and a channel with no evidence stays at 50%.
+ * So a low voice score cannot clear a video whose frames nothing has scored (CLAUDE.md section 5).
+ */
+export function combinedLikelihood(results: readonly TestResult[], kind?: Kind): number {
   const channels = new Set(contributions(results).map((c) => c.channel));
+  if (kind !== undefined) for (const channel of channelsFor(kind)) channels.add(channel);
   if (channels.size === 0) return START_LIKELIHOOD;
   return Math.max(...[...channels].map((channel) => channelLikelihood(results, channel)));
 }

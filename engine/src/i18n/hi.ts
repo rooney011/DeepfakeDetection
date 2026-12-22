@@ -177,7 +177,8 @@ export const hi: Readonly<Record<string, string>> = {
   "The face broke up or jumped during the move, which swapped faces often do.":
     "हिलते समय चेहरा बिखर गया या उछला। बदले हुए चेहरों में अक्सर ऐसा होता है।",
 
-  // Engine errors a page may show (photo/model.ts, photo/prepare.ts, photo/worker.ts)
+  // Engine errors a page may show (photo/model.ts, photo/prepare.ts, photo/worker.ts, photo/fetch-model.ts)
+  "This photo could not be opened in this browser.": "यह फ़ोटो इस ब्राउज़र में नहीं खुल पाई।",
   "The photo model could not start.": "फ़ोटो मॉडल शुरू नहीं हो पाया।",
   "This browser cannot draw images.": "इस ब्राउज़र में फ़ोटो नहीं खुल पा रही।",
   "Could not load the photo model ({1}).": "फ़ोटो मॉडल लोड नहीं हो पाया ({1})।",
@@ -202,6 +203,7 @@ export const hi: Readonly<Record<string, string>> = {
   "This video has no sound to check.": "इस वीडियो में जाँचने के लिए आवाज़ नहीं है।",
   "The file is larger than 25 MB.": "फ़ाइल 25 MB से बड़ी है।",
   "The file is empty.": "फ़ाइल खाली है।",
+  "This photo is too large. Please send a smaller copy.": "यह फ़ोटो बहुत बड़ी है। इसकी छोटी कॉपी भेजें।",
   "Could not read this image.": "यह तस्वीर खुल नहीं पाई।",
   "Could not read this video.": "यह वीडियो खुल नहीं पाया।",
   "This video is {1} seconds long. Please send one of {2} seconds or less.":
@@ -210,6 +212,16 @@ export const hi: Readonly<Record<string, string>> = {
     "वॉइस टेस्ट अभी तैयार नहीं है ({1})। एक मिनट बाद फिर से कोशिश करें।",
   "The face test is not ready yet ({1}). Try again in a minute.":
     "फ़ेस टेस्ट अभी तैयार नहीं है ({1})। एक मिनट बाद फिर से कोशिश करें।",
+
+  // remote/client.ts: remoteWords, when the model server cannot be used. {1} is the error number.
+  "Media is sent to our server only after you agree. Nothing was sent.":
+    "आपके हाँ कहने के बाद ही फ़ाइल हमारे सर्वर पर भेजी जाती है। कुछ भी नहीं भेजा गया।",
+  "No server address is set.": "सर्वर का पता नहीं दिया गया है।",
+  "Could not reach the model server. Check the connection and the server address.":
+    "मॉडल सर्वर तक नहीं पहुँच पाए। अपना इंटरनेट कनेक्शन और सर्वर का पता देखें।",
+  "The model server took too long to answer.": "मॉडल सर्वर ने जवाब देने में बहुत देर लगाई।",
+  "The model server sent an answer we could not read.": "मॉडल सर्वर ने ऐसा जवाब भेजा जिसे हम पढ़ नहीं पाए।",
+  "The model server could not check this file (error {1}).": "मॉडल सर्वर इस फ़ाइल को जाँच नहीं पाया (एरर {1})।",
 
   // Voice clip errors from the voice model code (server/vendor/voice/src/inference.py), passed on by the server
   "This clip is {1} s long. Please upload a clip between {2} and {3} seconds.":
@@ -245,4 +257,16 @@ export const hi: Readonly<Record<string, string>> = {
   "No sign of manipulation found": "छेड़छाड़ का कोई निशान नहीं मिला",
   "Inconclusive": "पक्का नहीं कह सकते",
   "Sample": "सैंपल",
+
+  // call/room.ts callWords: thrown as PlainError when a call cannot start or ends
+  "This call link is not valid. Ask for a new link.": "यह कॉल लिंक सही नहीं है। नया लिंक माँगें।",
+  "Could not reach the call room. Check the connection and try again.": "कॉल रूम से जुड़ नहीं पाए। कनेक्शन देखें और फिर से कोशिश करें।",
+  "This call already has two people. Ask for a new link.": "इस कॉल में पहले से दो लोग हैं। नया लिंक माँगें।",
+  "The other person left the call.": "दूसरे व्यक्ति ने कॉल छोड़ दी।",
+  "The call could not connect. Try again, or use another network.": "कॉल नहीं जुड़ पाई। फिर से कोशिश करें, या कोई दूसरा नेटवर्क इस्तेमाल करें।",
+  "The call was cut off. Try again.": "कॉल बीच में कट गई। फिर से कोशिश करें।",
+  "The call has ended.": "कॉल ख़त्म हो गई।",
+
+  // face/finder.ts: thrown when the face finder cannot load
+  "The face finder could not start.": "चेहरा ढूँढने वाला हिस्सा शुरू नहीं हो पाया।",
 };

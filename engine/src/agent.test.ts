@@ -1,6 +1,7 @@
-import type { TestId, TestResult } from "@dfd/contract";
+import type { Step, TestId, TestResult } from "@dfd/contract";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type AgentInput, runAgent } from "./agent";
+import { PlainError } from "./errors";
 import { notUseful, result } from "./testing";
 import { badResultFinding, failedFinding, timeoutFinding } from "./words";
 
@@ -228,6 +229,41 @@ describe("agent on other kinds of check", () => {
     expect(testsRun(report.steps)).toEqual(["live_look", "live_turn", "live_hand"]);
   });
 
+  it("stops a live check when no face is seen, without asking for the head turn or the hand", async () => {
+    const turn = vi.fn(runner(result("live_turn", 0.3)));
+    const hand = vi.fn(runner(result("live_hand", 0.3)));
+    const report = await runAgent(
+      input({
+        kind: "live",
+        runners: { live_look: runner(notUseful("live_look")), live_turn: turn, live_hand: hand },
+      }),
+    );
+    expect(testsRun(report.steps)).toEqual(["live_look"]);
+    expect(turn).not.toHaveBeenCalled();
+    expect(hand).not.toHaveBeenCalled();
+    expect(report.answer).toBe("inconclusive");
+    expect(report.reason).toBe("The person did not follow the instructions. That is a warning, not proof.");
+  });
+
+  it("stops a live check when the first move fails", async () => {
+    const turn = vi.fn(runner(result("live_turn", 0.3)));
+    const report = await runAgent(
+      input({
+        kind: "live",
+        runners: {
+          live_look: async () => {
+            throw new Error("camera stopped");
+          },
+          live_turn: turn,
+          live_hand: runner(result("live_hand", 0.3)),
+        },
+      }),
+    );
+    expect(report.steps.map((s) => `${s.test}:${s.result.status}`)).toEqual(["live_look:failed"]);
+    expect(turn).not.toHaveBeenCalled();
+    expect(report.answer).toBe("inconclusive");
+  });
+
   it("catches a fake voice in a video even when the face looks fine", async () => {
     const report = await runAgent(
       input({
@@ -272,5 +308,260 @@ describe("agent report", () => {
     }
     expect(report.reason.length).toBeGreaterThan(10);
     expect(report.nextStep.length).toBeGreaterThan(10);
+  });
+});
+
+describe("agent and the face test", () => {
+  it("does not clear a face when the user agreed but no face runner was given, and says so in the step log", async () => {
+    const report = await runAgent(
+      input({
+        hasFace: true,
+        consent: true,
+        runners: { quality: runner(result("quality", null)), photo: runner(result("photo", 0.03)) },
+      }),
+    );
+    expect(report.answer).toBe("inconclusive");
+    expect(report.reason).toMatch(/could not finish/);
+    const face = report.steps.find((s) => s.test === "face_swap");
+    expect(face?.result.status).toBe("failed");
+    expect(face?.result.finding).toBe(failedFinding);
+    expect(report.steps.map((s) => s.test)).toEqual(["quality", "photo", "face_swap"]);
+  });
+
+  it("adds no face step when the check stopped early for another reason", async () => {
+    const report = await runAgent(
+      input({ hasFace: true, consent: true, runners: { quality: runner(notUseful("quality")) } }),
+    );
+    expect(report.steps.map((s) => s.test)).toEqual(["quality"]);
+    expect(report.reason).toMatch(/too small or too blurred/);
+  });
+});
+
+describe("agent on a video", () => {
+  it("does not clear a video on a low voice score when nothing scored the frames", async () => {
+    const report = await runAgent(
+      input({
+        kind: "video",
+        consent: true,
+        hasFace: false,
+        runners: {
+          quality: runner(result("quality", null)),
+          origin: runner(result("origin", null)),
+          voice: runner(result("voice", 0.03)),
+        },
+      }),
+    );
+    expect(report.answer).toBe("inconclusive");
+    expect(report.likelihood).toBe(0.5);
+    for (const step of report.steps) expect(step.likelihoodAfter).toBe(0.5);
+  });
+});
+
+describe("agent when a test fails", () => {
+  it("does not blame the photo when the quality check crashed", async () => {
+    const photo = runner(result("photo", 0.03));
+    const report = await runAgent(
+      input({
+        runners: {
+          quality: vi.fn(async () => {
+            throw new Error("decode error");
+          }),
+          photo,
+        },
+      }),
+    );
+    expect(photo).not.toHaveBeenCalled();
+    expect(report.answer).toBe("inconclusive");
+    expect(report.reason).toBe("Some tests could not finish, so there is not enough to go on.");
+  });
+
+  it("keeps a plain sentence from a runner as the finding, and hides any other error", async () => {
+    const sentence = "The model server took too long to answer.";
+    const report = await runAgent(
+      input({
+        kind: "voice",
+        consent: true,
+        runners: {
+          voice: vi.fn(async () => {
+            throw new PlainError(sentence);
+          }),
+        },
+      }),
+    );
+    expect(report.steps[0]?.result).toMatchObject({ status: "failed", finding: sentence });
+    const other = await runAgent(
+      input({
+        kind: "voice",
+        consent: true,
+        runners: {
+          voice: vi.fn(async () => {
+            throw new TypeError("fetch failed at 10.0.0.2");
+          }),
+        },
+      }),
+    );
+    expect(other.steps[0]?.result.finding).toBe(failedFinding);
+  });
+});
+
+describe("agent can be stopped", () => {
+  it("aborts a test that never answers when its time is up, so the runner can stop its own work", async () => {
+    vi.useFakeTimers();
+    let seen: AbortSignal | undefined;
+    const pending = runAgent(
+      input({
+        now: undefined,
+        runners: {
+          quality: runner(result("quality", null)),
+          photo: (signal) => {
+            seen = signal;
+            return new Promise<TestResult>(() => {});
+          },
+        },
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(seen).toBeInstanceOf(AbortSignal);
+    expect(seen?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const report = await pending;
+    expect(seen?.aborted).toBe(true);
+    const photo = report.steps.find((s) => s.test === "photo");
+    expect(photo?.result).toMatchObject({ status: "failed", finding: timeoutFinding });
+  });
+
+  it("does not abort a test that finished in time", async () => {
+    let seen: AbortSignal | undefined;
+    await runAgent(
+      input({
+        runners: {
+          quality: vi.fn(async (signal?: AbortSignal) => {
+            seen = signal;
+            return result("quality", null);
+          }),
+        },
+      }),
+    );
+    expect(seen?.aborted).toBe(false);
+  });
+
+  it("stops the running test at once when the page stops the check, and still gives a report", async () => {
+    const hangUp = new AbortController();
+    let seen: AbortSignal | undefined;
+    const hand = runner(result("live_hand", 0.1));
+    const report = await runAgent(
+      input({
+        kind: "live",
+        signal: hangUp.signal,
+        runners: {
+          live_look: runner(result("live_look", 0.1)),
+          live_turn: (signal) => {
+            seen = signal;
+            setTimeout(() => hangUp.abort(), 5);
+            return new Promise<TestResult>(() => {});
+          },
+          live_hand: hand,
+        },
+      }),
+    );
+    expect(seen?.aborted).toBe(true);
+    expect(hand).not.toHaveBeenCalled();
+    expect(report.steps.map((s) => `${s.test}:${s.result.status}`)).toEqual(["live_look:done", "live_turn:failed"]);
+    expect(report.steps[1]?.result.finding).toBe(failedFinding);
+    expect(report.answer).toBe("inconclusive");
+    expect(report.reason).toBe("Some tests could not finish, so there is not enough to go on.");
+  });
+
+  it("runs nothing when the check was stopped before it began", async () => {
+    const hangUp = new AbortController();
+    hangUp.abort();
+    const look = runner(result("live_look", 0.1));
+    const report = await runAgent(input({ kind: "live", signal: hangUp.signal, runners: { live_look: look } }));
+    expect(look).not.toHaveBeenCalled();
+    expect(report.steps).toEqual([]);
+    expect(report.answer).toBe("inconclusive");
+    expect(report.reason).not.toMatch(/ran out of time/);
+  });
+
+  it("ignores a stop that comes after every test has run", async () => {
+    const hangUp = new AbortController();
+    const report = await runAgent(
+      input({
+        kind: "live",
+        signal: hangUp.signal,
+        onStep: (step) => step.test === "live_hand" && hangUp.abort(),
+        runners: {
+          live_look: runner(result("live_look", 0.05)),
+          live_turn: runner(result("live_turn", 0.05)),
+          live_hand: runner(result("live_hand", 0.05)),
+        },
+      }),
+    );
+    expect(report.answer).toBe("no_sign_found");
+  });
+});
+
+describe("agent progress", () => {
+  it("reports each step as it is recorded, skipped ones included, with the likelihood after it", async () => {
+    const seen: [Step, number][] = [];
+    const report = await runAgent(
+      input({
+        hasFace: true,
+        consent: false,
+        onStep: (step, likelihood) => seen.push([step, likelihood]),
+        runners: {
+          quality: runner(result("quality", null)),
+          photo: runner(result("photo", 0.3)),
+          origin: runner(result("origin", null)),
+          face_swap: runner(result("face_swap", 0.1)),
+        },
+      }),
+    );
+    expect(seen.map(([s]) => s)).toEqual(report.steps);
+    expect(seen.map(([, p]) => p)).toEqual(report.steps.map((s) => s.likelihoodAfter));
+    expect(seen.at(-1)?.[0].result.status).toBe("skipped");
+  });
+
+  it("calls the page between tests, before the next test starts", async () => {
+    const order: string[] = [];
+    await runAgent(
+      input({
+        onStep: (step) => order.push(`step ${step.test}`),
+        runners: {
+          quality: vi.fn(async () => (order.push("run quality"), result("quality", null))),
+          photo: vi.fn(async () => (order.push("run photo"), result("photo", 0.3))),
+        },
+      }),
+    );
+    expect(order).toEqual(["run quality", "step quality", "run photo", "step photo"]);
+  });
+
+  it("never lets a broken progress callback break the check", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      const throwing = await runAgent(
+        input({
+          onStep: () => {
+            throw new Error("screen broke");
+          },
+          runners: { quality: runner(result("quality", null)), photo: runner(result("photo", 0.03)) },
+        }),
+      );
+      expect(throwing.answer).toBe("no_sign_found");
+      const rejecting = await runAgent(
+        input({
+          onStep: (async () => {
+            throw new Error("screen broke");
+          }) as unknown as AgentInput["onStep"],
+          runners: { quality: runner(result("quality", null)), photo: runner(result("photo", 0.03)) },
+        }),
+      );
+      expect(rejecting.answer).toBe("no_sign_found");
+      await new Promise((r) => setTimeout(r, 10));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
   });
 });

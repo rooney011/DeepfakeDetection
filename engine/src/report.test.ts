@@ -2,7 +2,7 @@ import type { Report, TestId } from "@dfd/contract";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Cause } from "./answer";
-import { manipulationOf, sha256Hex } from "./report";
+import { ANSWER_LABELS, isSample, manipulationOf, sha256Hex } from "./report";
 import { FORBIDDEN, result } from "./testing";
 import { TESTS } from "./thresholds";
 import { type CheckKind, callerWords, nextStepText, reasonText, whyText } from "./words";
@@ -29,6 +29,34 @@ describe("manipulationOf", () => {
   });
 });
 
+describe("answer labels", () => {
+  it("uses the words in CLAUDE.md section 3, exactly", () => {
+    expect(ANSWER_LABELS).toEqual({
+      likely_manipulated: "Likely manipulated",
+      no_sign_found: "No sign of manipulation found",
+      inconclusive: "Inconclusive",
+    });
+  });
+});
+
+describe("isSample", () => {
+  const step = (source: "real" | "sample") => ({
+    test: "photo" as const,
+    why: "The photo test is the most useful test now, and it runs on this phone.",
+    result: result("photo", 0.2, { source }),
+    likelihoodAfter: 0.2,
+  });
+
+  it("is true when any step's result is a sample", () => {
+    expect(isSample({ steps: [step("real"), step("sample")] })).toBe(true);
+  });
+
+  it("is false when every result came from a real model, or there are no steps", () => {
+    expect(isSample({ steps: [step("real"), step("real")] })).toBe(false);
+    expect(isSample({ steps: [] })).toBe(false);
+  });
+});
+
 describe("every sentence the engine can write", () => {
   const kinds: CheckKind[] = ["photo", "voice", "video", "live"];
   const causes: Cause[] = [
@@ -46,6 +74,7 @@ describe("every sentence the engine can write", () => {
     for (const test of Object.keys(TESTS) as TestId[]) sentences.push(whyText(test, kind));
   }
   sentences.push(...Object.values(callerWords).flatMap((w) => (typeof w === "string" ? [w] : Object.values(w))));
+  sentences.push(...Object.values(ANSWER_LABELS));
 
   it("is short and not empty", () => {
     for (const s of sentences) {

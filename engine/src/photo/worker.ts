@@ -1,7 +1,9 @@
 // Runs the photo model off the main thread. WebGPU first, WASM if that fails (CLAUDE.md section 6).
-// The model file is kept in the browser's cache after the first load, for offline use.
+// The model file is kept in the browser's cache for offline use, and replaced when the server has a new one
+// (fetch-model.ts).
 
 import * as ort from "onnxruntime-web";
+import { fetchModel } from "./fetch-model";
 import { INPUT_SIZE } from "./prepare";
 
 export type WorkerRequest =
@@ -19,16 +21,6 @@ const scope = self as unknown as {
 };
 
 let session: ort.InferenceSession | null = null;
-
-async function fetchModel(url: string): Promise<Uint8Array> {
-  const cache = typeof caches !== "undefined" ? await caches.open("dfd-models").catch(() => null) : null;
-  const cached = await cache?.match(url);
-  if (cached) return new Uint8Array(await cached.arrayBuffer());
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Could not load the photo model (${response.status}).`);
-  await cache?.put(url, response.clone()).catch(() => undefined);
-  return new Uint8Array(await response.arrayBuffer());
-}
 
 async function load(modelUrl: string, wasmPaths?: string): Promise<string> {
   if (wasmPaths) ort.env.wasm.wasmPaths = wasmPaths;
@@ -66,6 +58,8 @@ scope.onmessage = async ({ data: msg }) => {
       scope.postMessage({ type: "scores", id: msg.id, scores });
     }
   } catch (error) {
-    scope.postMessage({ type: "error", id: msg.type === "score" ? msg.id : undefined, message: String(error) });
+    // The message alone: String(error) would start with "Error: ", and translate() would no longer know it.
+    const message = error instanceof Error ? error.message : String(error);
+    scope.postMessage({ type: "error", id: msg.type === "score" ? msg.id : undefined, message });
   }
 };

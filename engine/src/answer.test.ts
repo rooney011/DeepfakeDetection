@@ -136,3 +136,93 @@ describe("inconclusive", () => {
     expect(d.cause).toBe("no_second_test");
   });
 });
+
+describe("the face test (a face needs it before no_sign_found)", () => {
+  it("is not given when the user agreed but the face test did not run", () => {
+    const d = decide(photoInput(clearPhoto(), { hasFace: true, consent: true }));
+    expect(d.answer).toBe("inconclusive");
+    expect(d.cause).toBe("tests_failed");
+  });
+
+  it("is not given when the face test failed or was skipped", () => {
+    const failed = result("face_swap", null, { status: "failed", sign: "not_useful" });
+    const skipped = result("face_swap", null, { status: "skipped", sign: "not_useful" });
+    expect(decide(photoInput([...clearPhoto(), failed], { hasFace: true, consent: true })).answer).toBe("inconclusive");
+    expect(decide(photoInput([...clearPhoto(), skipped], { hasFace: true, consent: false })).cause).toBe("needs_consent");
+  });
+
+  it("does not ask for the face test in a voice note or a live call", () => {
+    expect(decide({ ...photoInput([result("voice", 0.03)]), kind: "voice", hasFace: true, consent: true }).answer).toBe(
+      "no_sign_found",
+    );
+    const live = [result("live_look", 0.05), result("live_turn", 0.05), result("live_hand", 0.05)];
+    expect(decide({ ...photoInput(live), kind: "live", hasFace: true, consent: false }).answer).toBe("no_sign_found");
+  });
+});
+
+describe("video: picture and sound each start at 50%", () => {
+  it("does not clear a video on its sound alone when nothing scored the frames", () => {
+    const results = [result("quality", null), result("origin", null), result("voice", 0.03)];
+    const d = decide({ ...photoInput(results), kind: "video", consent: true, hasFace: false });
+    expect(d.answer).toBe("inconclusive");
+    expect(d.likelihood).toBe(0.5);
+  });
+
+  it("still lets a fake voice win over frames with no evidence", () => {
+    const d = decide({ ...photoInput([result("quality", null), result("voice", 0.97)]), kind: "video", consent: true });
+    expect(d.likelihood).toBeCloseTo(0.97, 10);
+  });
+});
+
+describe("reasons that match what happened", () => {
+  it("says no clear sign, not that nothing ran, when the stability test cancelled the photo sign", () => {
+    const results = [
+      result("quality", null),
+      result("photo", 0.95),
+      result("stability", 0.4, { sign: "not_useful" }),
+      result("origin", null),
+    ];
+    const d = decide(photoInput(results));
+    expect(d.answer).toBe("inconclusive");
+    expect(d.likelihood).toBe(0.5);
+    expect(d.cause).toBe("mixed");
+  });
+
+  it("does not blame the photo when the quality check itself failed", () => {
+    const d = decide(photoInput([result("quality", null, { status: "failed", sign: "not_useful" })]));
+    expect(d.answer).toBe("inconclusive");
+    expect(d.cause).toBe("tests_failed");
+  });
+
+  it("says tests could not finish when the check was stopped, not that time ran out", () => {
+    const d = decide({ ...photoInput([result("live_look", 0.1)], { notReached: ["live_turn", "live_hand"], stopped: true }), kind: "live" });
+    expect(d.answer).toBe("inconclusive");
+    expect(d.cause).toBe("tests_failed");
+  });
+
+  it("never gives no_sign_found for a stopped check", () => {
+    const live = [result("live_look", 0.05), result("live_turn", 0.05), result("live_hand", 0.05)];
+    expect(decide({ ...photoInput(live, { stopped: true }), kind: "live" }).answer).toBe("inconclusive");
+  });
+});
+
+describe("limits are inclusive, exactly as written", () => {
+  it("gives likely_manipulated at exactly 0.90 with a second test", () => {
+    const d = decide(photoInput([result("quality", null), result("photo", 0.9), result("stability", 0.9)]));
+    expect(d.answer).toBe("likely_manipulated");
+  });
+
+  it("gives no_sign_found at exactly 0.10 when every test ran", () => {
+    const d = decide(photoInput([result("quality", null), result("photo", 0.1), result("origin", null)]));
+    expect(d.answer).toBe("no_sign_found");
+  });
+
+  it("stays inconclusive at 0.899 and 0.101", () => {
+    expect(decide(photoInput([result("quality", null), result("photo", 0.899), result("stability", 0.9)])).answer).toBe(
+      "inconclusive",
+    );
+    expect(decide(photoInput([result("quality", null), result("photo", 0.101), result("origin", null)])).answer).toBe(
+      "inconclusive",
+    );
+  });
+});

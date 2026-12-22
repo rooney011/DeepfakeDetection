@@ -80,6 +80,23 @@ describe("step rates", () => {
     expect(stepRate("live_hand", look())).toBeNull();
     expect(stepRate("live_look", [])).toBeNull();
   });
+
+  it("do not count frames from before the face first appeared", () => {
+    const lateStart = [...Array.from({ length: 5 }, (_, i) => ({ t: i * 100, face: null, yaw: null, handOverFace: false })), ...look()];
+    expect(stepRate("live_look", lateStart)).toBe(0);
+  });
+
+  it("measure the head turn from where the head rested in the look move", () => {
+    const held = Array.from({ length: 40 }, (_, i) => ({ t: i * 100, face: box(100 + i), yaw: 32, handOverFace: false }));
+    expect(stepRate("live_turn", held)).toBe(0); // from the camera's axis, a head held at 32 degrees seems to have turned
+    expect(stepRate("live_turn", held, 32)).toBeNull();
+
+    const lookAt32 = look().map((f) => ({ ...f, yaw: 32 }));
+    const stillHead: LabelledSession = { label: "real", name: "still.json", frames: { live_look: lookAt32, live_turn: held } };
+    const fit = fitLiveLimits([...reals, stillHead, ...swaps]);
+    expect(fit.perStep.live_turn.n_real).toBe(6);
+    expect(fit.warnings.some((w) => w.includes("still.json"))).toBe(true);
+  });
 });
 
 describe("auc", () => {

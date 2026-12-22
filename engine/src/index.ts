@@ -5,10 +5,12 @@
 export type * from "@dfd/contract";
 export { runAgent, usefulness, type AgentInput, type Runner } from "./agent";
 export { decide, type Cause, type Decision, type DecideInput } from "./answer";
-export { checkCaller, normaliseNumber } from "./caller";
+export { checkCaller, isBankNumber, normaliseNumber } from "./caller";
+export { PlainError, isPlainError } from "./errors";
 export {
   agreeingTests,
   channelLikelihood,
+  channelsFor,
   combinedLikelihood,
   contributions,
   logit,
@@ -16,7 +18,7 @@ export {
   signFor,
   stabilityStatus,
 } from "./evidence";
-export { buildReport, manipulationOf, sha256Hex } from "./report";
+export { ANSWER_LABELS, buildReport, isSample, manipulationOf, sha256Hex } from "./report";
 export * as thresholds from "./thresholds";
 export type { CheckKind } from "./words";
 export { PhotoModel, type PhotoModelOptions } from "./photo/model";
@@ -28,3 +30,15 @@ export { LiveTracker, type TrackerOptions } from "./live/tracker";
 export { serverHealth, serverRunners, videoRunners, type ServerHealth, type ServerOptions } from "./remote/client";
 export { translate, translateCaller, translateReport, type Lang } from "./i18n/translate";
 export { fitLiveLimits, type FitOptions, type LabelledSession, type LiveFit, type StepFit } from "./live/fit";
+export { callWords, joinCall, makeRoomCode, roomUrl, type Call, type CallMessage, type CallState, type JoinOptions } from "./call/room";
+export {
+  INSTRUCTIONS,
+  onInstruction,
+  remoteLiveSession,
+  type CheckMessage,
+  type FrameSource,
+  type RemoteLiveSession,
+  type RemoteSessionOptions,
+} from "./call/session";
+export { FaceFinder, type FaceFinderOptions, type FaceImage, type FaceSearch } from "./face/finder";
+export { checkPhoto, type PhotoCheckInput } from "./checks/photo";

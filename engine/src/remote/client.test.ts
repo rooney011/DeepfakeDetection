@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { TestResult } from "@dfd/contract";
 import { describe, expect, it, vi } from "vitest";
 import { runAgent } from "../agent";
+import { PlainError } from "../errors";
 import { remoteWords, serverHealth, serverRunners, toTestResult, videoRunners } from "./client";
 
 const BASE = "https://example.trycloudflare.com/";
@@ -116,11 +117,53 @@ describe("videoRunners", () => {
   });
 
   it("fails both tests after one failed request", async () => {
-    const f = fakeFetch(json({ detail: "This video is 40 seconds long." }, 400));
+    const tooLong = "This video is 40 seconds long. Please send one of 20 seconds or less.";
+    const f = fakeFetch(json({ detail: tooLong }, 400));
     const runners = videoRunners({ baseUrl: BASE, file, consent: true, fetch: f.fetch });
-    await expect(runners.face_swap()).rejects.toThrow("This video is 40 seconds long.");
-    await expect(runners.voice()).rejects.toThrow("This video is 40 seconds long.");
+    await expect(runners.face_swap()).rejects.toThrow(new PlainError(tooLong));
+    await expect(runners.voice()).rejects.toThrow(new PlainError(tooLong));
     expect(f.calls).toHaveLength(1);
+  });
+
+  it("sends again after a failed request, when the same runners are used for another try", async () => {
+    const f = fakeFetch(() => Promise.reject(new TypeError("Failed to fetch")), json([face, voice]));
+    const runners = videoRunners({ baseUrl: BASE, file, consent: true, fetch: f.fetch });
+    // First try: the server is down. Both tests fail from one request, in turn as the agent runs them.
+    await expect(runners.face_swap()).rejects.toThrow(remoteWords.unreachable);
+    await expect(runners.voice()).rejects.toThrow(remoteWords.unreachable);
+    expect(f.calls).toHaveLength(1);
+    // Second try on the same runners: the server is back.
+    expect(await runners.face_swap()).toEqual(face);
+    expect(await runners.voice()).toEqual(voice);
+    expect(f.calls).toHaveLength(2);
+    // A good answer is kept: asking again sends nothing.
+    expect(await runners.voice()).toEqual(voice);
+    expect(f.calls).toHaveLength(2);
+  });
+
+  it("shares one request between the two tests of one run, through the agent, and retries on the next run", async () => {
+    const f = fakeFetch(() => Promise.reject(new TypeError("Failed to fetch")), json([face, voice]));
+    const runners = videoRunners({ baseUrl: BASE, file, consent: true, fetch: f.fetch });
+    const run = () => runAgent({ kind: "video", consent: true, hasFace: true, sha256: null, runners });
+    const first = await run();
+    for (const test of ["face_swap", "voice"] as const) {
+      expect(first.steps.find((s) => s.test === test)?.result).toMatchObject({ status: "failed", finding: remoteWords.unreachable });
+    }
+    expect(f.calls).toHaveLength(1);
+    const second = await run();
+    expect(second.steps.find((s) => s.test === "voice")?.result).toMatchObject({ status: "done", probability: 0.95 });
+    expect(second.steps.find((s) => s.test === "face_swap")?.result).toMatchObject({ status: "done", probability: 0.4 });
+    expect(f.calls).toHaveLength(2);
+  });
+
+  it("shares one request when both tests ask at the same time, even when it fails", async () => {
+    const f = fakeFetch(json({ detail: "Could not read this video." }, 400), json([face, voice]));
+    const runners = videoRunners({ baseUrl: BASE, file, consent: true, fetch: f.fetch });
+    const both = await Promise.allSettled([runners.face_swap(), runners.voice()]);
+    expect(both.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+    expect(f.calls).toHaveLength(1);
+    expect(await Promise.all([runners.face_swap(), runners.voice()])).toEqual([face, voice]);
+    expect(f.calls).toHaveLength(2);
   });
 
   it("throws when the answer is not a list or a test is missing", async () => {
@@ -136,15 +179,55 @@ describe("errors", () => {
     serverRunners({ baseUrl: BASE, file, consent: true, fetch: f.fetch, timeoutMs }).voice();
 
   it("passes on the server's plain message for a refused request", async () => {
-    const f = fakeFetch(json({ detail: "The voice test is not ready yet (loading). Try again in a minute." }, 503));
-    await expect(voiceWith(f)).rejects.toThrow("The voice test is not ready yet (loading). Try again in a minute.");
+    for (const detail of [
+      "The voice test is not ready yet (loading). Try again in a minute.",
+      "The file is larger than 25 MB.",
+      "This photo is too large. Please send a smaller copy.",
+      "Media is sent to our server only after you agree. Nothing was checked.",
+    ]) {
+      await expect(voiceWith(fakeFetch(json({ detail }, 400)))).rejects.toThrow(new PlainError(detail));
+    }
   });
 
   it("uses a plain message with the status when there is no plain detail", async () => {
     const validation = fakeFetch(json({ detail: [{ loc: ["body", "file"], msg: "Field required" }] }, 422));
-    await expect(voiceWith(validation)).rejects.toThrow(remoteWords.httpError(422));
+    await expect(voiceWith(validation)).rejects.toThrow(new PlainError(remoteWords.httpError(422)));
     const html = fakeFetch(new Response("<html>Bad gateway</html>", { status: 502 }));
-    await expect(voiceWith(html)).rejects.toThrow(remoteWords.httpError(502));
+    await expect(voiceWith(html)).rejects.toThrow(new PlainError(remoteWords.httpError(502)));
+  });
+
+  it("does not pass on a detail that is not one of our translated sentences, but keeps it as the cause", async () => {
+    for (const detail of ["Not Found", "A sentence the server added and nobody translated yet."]) {
+      const error = await voiceWith(fakeFetch(json({ detail }, 404))).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(PlainError);
+      expect((error as Error).message).toBe(remoteWords.httpError(404));
+      expect((error as Error).cause).toBe(detail);
+    }
+  });
+
+  it("throws a PlainError for every sentence of its own, so the report shows it", async () => {
+    const thrown = await Promise.all([
+      serverRunners({ baseUrl: BASE, file, consent: false, fetch: fakeFetch(json(result())).fetch }).voice(),
+      serverRunners({ baseUrl: "", file, consent: true, fetch: fakeFetch(json(result())).fetch }).voice(),
+      voiceWith(fakeFetch(() => Promise.reject(new TypeError("Failed to fetch")))),
+      voiceWith(fakeFetch(() => new Promise<Response>(() => undefined)), 20),
+      voiceWith(fakeFetch(new Response("not json", { status: 200 }))),
+      voiceWith(fakeFetch(json({ ...result(), sign: "fake" }))),
+      videoRunners({ baseUrl: BASE, file, consent: true, fetch: fakeFetch(json(result())).fetch }).voice(),
+    ].map((p) => p.then(() => null, (e: unknown) => e)));
+    expect(thrown.map((e) => (e as Error).message)).toEqual([
+      remoteWords.noConsent, remoteWords.noAddress, remoteWords.unreachable, remoteWords.timeout,
+      remoteWords.unreadable, remoteWords.unreadable, remoteWords.unreadable,
+    ]);
+    for (const e of thrown) expect(e).toBeInstanceOf(PlainError);
+  });
+
+  it("gives the agent's failed step the plain sentence as its finding", async () => {
+    const report = await runAgent({
+      kind: "voice", consent: true, hasFace: false, sha256: null,
+      runners: serverRunners({ baseUrl: BASE, file, consent: true, fetch: fakeFetch(json({ detail: "The file is empty." }, 400)).fetch }),
+    });
+    expect(report.steps.find((s) => s.test === "voice")?.result).toMatchObject({ status: "failed", finding: "The file is empty." });
   });
 
   it("throws when the answer is not JSON", async () => {

@@ -1,9 +1,12 @@
 // Lets the agent use the model server for the face-swap and voice tests (CLAUDE.md section 5).
-// Media leaves the phone only when the user agreed (rule 7). Every failure throws an Error with one
-// plain sentence; the agent turns a throw into a failed step. Browser only: no Node modules.
+// Media leaves the phone only when the user agreed (rule 7). Every failure throws a PlainError with one
+// plain sentence that has Telugu and Hindi entries; the agent keeps it as the finding of the failed step.
+// Browser only: no Node modules.
 
 import type { TestId, TestResult } from "@dfd/contract";
 import type { Runner } from "../agent";
+import { PlainError } from "../errors";
+import { canTranslate } from "../i18n/translate";
 import { TESTS, TIME_BUDGET_MS } from "../thresholds";
 
 export interface ServerOptions {
@@ -48,17 +51,28 @@ export function serverRunners(options: ServerOptions): { face_swap: Runner; voic
   };
 }
 
-/** Face-swap and voice tests for a video. The server checks both in one request, made once and shared. */
+/**
+ * Face-swap and voice tests for a video. The server checks both in one request, shared by the two tests.
+ * A good answer is kept and reused. A failed one is kept only until each test has had it once, so one run of
+ * the agent sends one request; when a test asks again after a failure, a new request goes out (the server or
+ * the tunnel may be back).
+ */
 export function videoRunners(options: ServerOptions): { face_swap: Runner; voice: Runner } {
-  let request: Promise<unknown> | null = null;
-  const both = (): Promise<unknown> => {
-    if (options.consent !== true) return Promise.reject(new Error(remoteWords.noConsent));
-    request ??= postMedia("/check/video", options);
-    return request;
+  let shared: { answer: Promise<unknown>; failed: boolean; takenBy: Set<TestId> } | null = null;
+  const both = (id: TestId): Promise<unknown> => {
+    if (options.consent !== true) return Promise.reject(new PlainError(remoteWords.noConsent));
+    if (shared?.failed && shared.takenBy.has(id)) shared = null;
+    if (!shared) {
+      const request = { answer: postMedia("/check/video", options), failed: false, takenBy: new Set<TestId>() };
+      request.answer.catch(() => (request.failed = true));
+      shared = request;
+    }
+    shared.takenBy.add(id);
+    return shared.answer;
   };
   const pick = async (id: TestId): Promise<TestResult> => {
-    const body = await both();
-    if (!Array.isArray(body)) throw new Error(remoteWords.unreadable);
+    const body = await both(id);
+    if (!Array.isArray(body)) throw new PlainError(remoteWords.unreadable);
     return toTestResult(body.find((r) => isRecord(r) && r.id === id), id);
   };
   return { face_swap: () => pick("face_swap"), voice: () => pick("voice") };
@@ -87,7 +101,7 @@ export async function serverHealth(
 
 /** Checks a server answer and keeps only the TestResult fields. Throws on anything unexpected. */
 export function toTestResult(value: unknown, expected: TestId): TestResult {
-  const bad = () => new Error(remoteWords.unreadable);
+  const bad = () => new PlainError(remoteWords.unreadable);
   if (!isRecord(value)) throw bad();
   const { id, source = "real", status = "done", probability, sign, finding, ms } = value;
   if (!isOneOf(id, KNOWN_IDS) || id !== expected) throw bad();
@@ -106,7 +120,7 @@ const STATUSES = ["done", "skipped", "failed"] as const satisfies readonly TestR
 
 async function postMedia(path: string, options: ServerOptions): Promise<unknown> {
   // Second guard for rule 7: the agent already refuses server tests without consent.
-  if (options.consent !== true) throw new Error(remoteWords.noConsent);
+  if (options.consent !== true) throw new PlainError(remoteWords.noConsent);
   const url = address(options.baseUrl, path);
   const send = options.fetch ?? defaultFetch;
   const form = new FormData();
@@ -117,11 +131,11 @@ async function postMedia(path: string, options: ServerOptions): Promise<unknown>
     try {
       response = await send(url, { method: "POST", body: form, signal });
     } catch {
-      throw new Error(remoteWords.unreachable);
+      throw new PlainError(remoteWords.unreachable);
     }
     const body = await readJson(response);
-    if (!response.ok) throw new Error(detailOf(body) ?? remoteWords.httpError(response.status));
-    if (body === undefined) throw new Error(remoteWords.unreadable);
+    if (!response.ok) throw refused(response.status, detailOf(body));
+    if (body === undefined) throw new PlainError(remoteWords.unreadable);
     return body;
   }, options.timeoutMs ?? TIME_BUDGET_MS);
 }
@@ -132,7 +146,7 @@ async function withTimeout<T>(work: (signal: AbortSignal) => Promise<T>, ms: num
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      reject(new Error(remoteWords.timeout));
+      reject(new PlainError(remoteWords.timeout));
       controller.abort();
     }, ms);
   });
@@ -147,7 +161,7 @@ async function withTimeout<T>(work: (signal: AbortSignal) => Promise<T>, ms: num
 
 function address(baseUrl: string, path: string): string {
   const base = baseUrl.trim().replace(/\/+$/, "");
-  if (!base) throw new Error(remoteWords.noAddress);
+  if (!base) throw new PlainError(remoteWords.noAddress);
   return base + path;
 }
 
@@ -165,6 +179,16 @@ function detailOf(body: unknown): string | null {
   if (!isRecord(body) || typeof body.detail !== "string") return null;
   const detail = body.detail.trim();
   return detail ? detail.slice(0, MAX_DETAIL_CHARS) : null;
+}
+
+/**
+ * The error for a refused request. Our server's own sentences (main.py, each with Telugu and Hindi entries) are
+ * passed on as they are. Any other detail, such as FastAPI's "Not Found" or a sentence not yet translated, gives
+ * the sentence with the status number instead; the detail itself stays in the error's cause.
+ */
+function refused(status: number, detail: string | null): PlainError {
+  if (detail !== null && canTranslate(detail)) return new PlainError(detail);
+  return new PlainError(remoteWords.httpError(status), detail === null ? undefined : { cause: detail });
 }
 
 const defaultFetch: typeof fetch = (input, init) => fetch(input, init);

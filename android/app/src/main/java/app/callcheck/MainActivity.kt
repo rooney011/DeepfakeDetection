@@ -48,7 +48,16 @@ class MainActivity : Activity() {
             addView(address)
             addView(Button(this@MainActivity).apply {
                 text = "Save address"
-                setOnClickListener { Prefs.setWebAddress(this@MainActivity, address.text.toString()); refresh() }
+                setOnClickListener {
+                    if (Prefs.setWebAddress(this@MainActivity, address.text.toString())) {
+                        address.error = null
+                        address.setText(Prefs.webAddress(this@MainActivity))
+                    } else {
+                        // Not an http or https address, so nothing was saved: mark the box with the expected form.
+                        address.error = address.hint
+                    }
+                    refresh()
+                }
             })
             addView(Button(this@MainActivity).apply {
                 text = "Test the pop-up"

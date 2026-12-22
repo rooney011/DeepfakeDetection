@@ -1,16 +1,22 @@
 // The agent: a small decision policy, not a chatbot (CLAUDE.md section 5).
 // It picks the most useful test that applies and is allowed, runs it, records why, and repeats
-// until a rule gives an answer, no test is left, or the time budget runs out.
+// until a rule gives an answer, no test is left, the time budget runs out, or the page stops it.
 
 import type { Report, Step, TestId, TestResult } from "@dfd/contract";
-import { decide } from "./answer";
+import { decide, reachesManipulatedLimit } from "./answer";
+import { isPlainError } from "./errors";
 import { agreeingTests, channelLikelihood, combinedLikelihood, findResult, isUsable } from "./evidence";
 import { buildReport } from "./report";
 import { ANSWER, LIVE_TIME_BUDGET_MS, STABILITY, TESTS, TIME_BUDGET_MS } from "./thresholds";
 import { type CheckKind, badResultFinding, consentFinding, consentWhy, failedFinding, timeoutFinding, whyText } from "./words";
 
-/** Runs one test and returns its result. Supplied by the app: the photo model, the server client, the live check. */
-export type Runner = () => Promise<TestResult>;
+/**
+ * Runs one test and returns its result. Supplied by the app: the photo model, the server client, the live check.
+ * The agent aborts the signal when it stops waiting (the time is up or the check was stopped). The runner should
+ * then stop its work and show nothing more. A runner may ignore the signal: the agent moves on either way.
+ * A runner that throws a PlainError (errors.ts) gets its sentence as the step's finding.
+ */
+export type Runner = (signal?: AbortSignal) => Promise<TestResult>;
 
 export interface AgentInput {
   kind: CheckKind;
@@ -20,8 +26,18 @@ export interface AgentInput {
   hasFace: boolean;
   /** SHA-256 of the original file, or null for a live call. */
   sha256: string | null;
-  /** Tests that exist so far. A test with no runner is not part of this check. */
+  /**
+   * Tests that exist so far. A test with no runner is not part of this check, except the face test:
+   * with a face and the user's consent it must run, so a missing face runner is recorded as a failed step.
+   */
   runners: Partial<Record<TestId, Runner>>;
+  /**
+   * Abort to stop the check, for example when the user hangs up. The test running now is stopped and recorded
+   * as not finished, no other test starts, and the report still comes back.
+   */
+  signal?: AbortSignal;
+  /** Called after each step is recorded, skipped ones included, with the likelihood after it. Errors are ignored. */
+  onStep?: (step: Step, likelihood: number) => void;
   /** Clock in milliseconds. Only tests replace it. */
   now?: () => number;
   id?: string;
@@ -34,19 +50,34 @@ export async function runAgent(input: AgentInput): Promise<Report> {
   if ((input.kind as string) === "caller") {
     throw new Error("Use checkCaller for callers. The caller result is never merged with the fake check.");
   }
+  const { kind } = input;
   const now = input.now ?? (() => Date.now());
   const started = now();
-  const budgetMs = input.kind === "live" ? LIVE_TIME_BUDGET_MS : TIME_BUDGET_MS;
+  const budgetMs = kind === "live" ? LIVE_TIME_BUDGET_MS : TIME_BUDGET_MS;
   const steps: Step[] = [];
   const results = (): TestResult[] => steps.map((s) => s.result);
+  const record = (step: Step): void => {
+    steps.push(step);
+    notify(input.onStep, step);
+  };
   let timedOut = false;
   let notReached: TestId[] = [];
+  let noTestLeft = false;
+  let stopped = false;
 
   for (;;) {
     const done = results();
-    if (shouldStop(done)) break;
+    if (shouldStop(done, kind)) break;
     const open = openTests(input, done);
-    if (open.length === 0) break;
+    if (open.length === 0) {
+      noTestLeft = true;
+      break;
+    }
+    if (input.signal?.aborted) {
+      stopped = true;
+      notReached = open;
+      break;
+    }
     const remainingMs = budgetMs - (now() - started);
     const fits = open.filter((t) => TESTS[t].seconds * 1000 <= remainingMs);
     if (fits.length === 0) {
@@ -55,38 +86,50 @@ export async function runAgent(input: AgentInput): Promise<Report> {
       break;
     }
     const test = pickTest(fits, done);
-    const outcome = await runOne(test, input.runners[test] as Runner, remainingMs, now);
+    const outcome = await runOne(test, input.runners[test] as Runner, remainingMs, now, input.signal);
     if (outcome.timedOut) timedOut = true;
-    steps.push({
+    record({
       test,
-      why: whyText(test, input.kind),
+      why: whyText(test, kind),
       result: outcome.result,
-      likelihoodAfter: combinedLikelihood([...done, outcome.result]),
+      likelihoodAfter: combinedLikelihood([...done, outcome.result], kind),
+    });
+  }
+
+  // A face with consent needs the face test (CLAUDE.md section 5). If the page gave no runner for it,
+  // say so in the step log instead of leaving it out.
+  if (noTestLeft && faceTestHasNoRunner(input, results())) {
+    record({
+      test: "face_swap",
+      why: whyText("face_swap", kind),
+      result: failed("face_swap", 0, failedFinding),
+      likelihoodAfter: combinedLikelihood(results(), kind),
     });
   }
 
   // Record tests the user did not allow, so the report says what was left out.
   const ran = results();
   const refused = ALL_TESTS.filter((t) => applies(t, input, ran) && !allowed(t, input));
-  const likelihoodNow = combinedLikelihood(ran);
+  const likelihoodNow = combinedLikelihood(ran, kind);
   for (const test of refused) {
-    steps.push({ test, why: consentWhy(input.kind), result: skipped(test, input.kind), likelihoodAfter: likelihoodNow });
+    record({ test, why: consentWhy(kind), result: skipped(test, kind), likelihoodAfter: likelihoodNow });
   }
 
   const decision = decide({
-    kind: input.kind,
+    kind,
     results: results(),
     refused,
     notReached,
     hasFace: input.hasFace,
     consent: input.consent,
     timedOut,
+    stopped,
   });
 
   return buildReport({
     id: input.id ?? crypto.randomUUID(),
     createdAt: input.createdAt ?? new Date(now()).toISOString(),
-    kind: input.kind,
+    kind,
     steps,
     decision,
     sha256: input.sha256,
@@ -100,11 +143,10 @@ export function usefulness(test: TestId, results: readonly TestResult[]): number
   return (p * (1 - p) * spec.strength) / (spec.seconds + 0.5);
 }
 
-function shouldStop(done: readonly TestResult[]): boolean {
+function shouldStop(done: readonly TestResult[], kind: CheckKind): boolean {
   const gateFailed = done.some((r) => TESTS[r.id].gate && r.sign === "not_useful");
   const confirmed =
-    combinedLikelihood(done) >= ANSWER.likelyManipulatedMin &&
-    agreeingTests(done).length >= ANSWER.agreeingTestsNeeded;
+    reachesManipulatedLimit(combinedLikelihood(done, kind)) && agreeingTests(done).length >= ANSWER.agreeingTestsNeeded;
   return gateFailed || confirmed;
 }
 
@@ -122,11 +164,23 @@ function applies(test: TestId, input: AgentInput, done: readonly TestResult[]): 
 
 const allowed = (test: TestId, input: AgentInput): boolean => TESTS[test].where === "phone" || input.consent;
 
+const faceTestHasNoRunner = (input: AgentInput, done: readonly TestResult[]): boolean =>
+  applies("face_swap", input, done) &&
+  allowed("face_swap", input) &&
+  input.runners.face_swap === undefined &&
+  !done.some((r) => r.id === "face_swap");
+
+/**
+ * Tests that can run next. A test that needs another runs only once that one has finished with something
+ * to build on: done, and not "not useful". So when the live check sees no face while the person looks at
+ * the camera, the head turn and hand moves are not asked for, and the check ends there.
+ */
 function openTests(input: AgentInput, done: readonly TestResult[]): TestId[] {
   const hasRun = (t: TestId) => done.some((r) => r.id === t);
+  const gaveSomething = (t: TestId) => done.some((r) => r.id === t && r.status === "done" && r.sign !== "not_useful");
   const available = (t: TestId) => applies(t, input, done) && allowed(t, input) && input.runners[t] !== undefined;
   return ALL_TESTS.filter(
-    (t) => available(t) && !hasRun(t) && TESTS[t].requires.every((p) => hasRun(p) || !available(p)),
+    (t) => available(t) && !hasRun(t) && TESTS[t].requires.every((p) => gaveSomething(p) || !available(p)),
   );
 }
 
@@ -138,28 +192,53 @@ function pickTest(candidates: readonly TestId[], done: readonly TestResult[]): T
   return best;
 }
 
+/** Runs one test, stopping it at the time limit or when the page stops the check. */
 async function runOne(
   test: TestId,
   runner: Runner,
   remainingMs: number,
   now: () => number,
+  stop: AbortSignal | undefined,
 ): Promise<{ result: TestResult; timedOut: boolean }> {
   const t0 = now();
+  const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<"timeout">((resolve) => {
+  let onStop: (() => void) | undefined;
+  const cut = new Promise<"timeout" | "stopped">((resolve) => {
     timer = setTimeout(() => resolve("timeout"), remainingMs);
+    onStop = () => resolve("stopped");
+    stop?.addEventListener("abort", onStop, { once: true });
   });
-  const running = Promise.resolve().then(runner);
-  running.catch(() => undefined); // a runner that fails after its timeout must not become an unhandled error
+  const running = Promise.resolve().then(() => runner(controller.signal));
+  running.catch(() => undefined); // a runner that fails after it was stopped must not become an unhandled error
   try {
-    const outcome = await Promise.race([running, timeout]);
-    if (outcome === "timeout") return { result: failed(test, now() - t0, timeoutFinding), timedOut: true };
+    const outcome = await Promise.race([running, cut]);
+    if (outcome === "timeout" || outcome === "stopped") {
+      controller.abort(); // tell the runner to stop: no more frames, prompts or uploads
+      return outcome === "timeout"
+        ? { result: failed(test, now() - t0, timeoutFinding), timedOut: true }
+        : { result: failed(test, now() - t0, failedFinding), timedOut: false };
+    }
     if (!isValidResult(outcome)) return { result: failed(test, now() - t0, badResultFinding), timedOut: false };
     return { result: { ...outcome, id: test }, timedOut: false };
-  } catch {
-    return { result: failed(test, now() - t0, failedFinding), timedOut: false };
+  } catch (error) {
+    // A PlainError carries a sentence meant for the user; anything else gets the fixed sentence.
+    const finding = isPlainError(error) && error.message.trim() !== "" ? error.message : failedFinding;
+    return { result: failed(test, now() - t0, finding), timedOut: false };
   } finally {
     clearTimeout(timer);
+    if (onStop) stop?.removeEventListener("abort", onStop);
+  }
+}
+
+/** Tells the page about a step. A page error must never break the check. */
+function notify(onStep: AgentInput["onStep"], step: Step): void {
+  if (onStep === undefined) return;
+  try {
+    const out: unknown = onStep(step, step.likelihoodAfter);
+    if (out instanceof Promise) out.catch(() => undefined);
+  } catch {
+    // ignored on purpose
   }
 }
 

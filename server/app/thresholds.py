@@ -6,6 +6,15 @@ MAX_VIDEO_SECONDS = 20
 VOICE_SCORE_SECONDS = 12      # score only the first 12 seconds (BUILD.md, voice test)
 VIDEO_FRAMES = 8
 
+# A small file can hold a huge picture or hours of sound, so sizes are checked before anything is decoded.
+MAX_IMAGE_PIXELS = 60_000_000  # a photo with more pixels is refused before decoding (a 21 KB PNG can hold 177 million)
+VIDEO_FRAME_SIDE = 1280        # video frames are shrunk to at most this many pixels on each side
+MAX_AUDIO_RATE = 192_000       # sound above this rate or with more than 2 channels is converted by FFmpeg first
+MAX_AUDIO_CHANNELS = 2
+FFMPEG_PROBE_SECONDS = 10      # time limit for reading a file's header
+FFMPEG_AUDIO_SECONDS = 30      # time limit for converting a voice note
+FFMPEG_VIDEO_SECONDS = 60      # time limit for each step of splitting a video
+
 # Voice model F-01: raw p_fake is not a percentage. Its cut-off is 0.00106 (CLAUDE.md section 8).
 VOICE_CUTOFF = 0.00106
 VOICE_NONE_BELOW = 0.00094
@@ -21,6 +30,15 @@ FACE_SIZE = 256
 FACE_MARGIN = 1.3
 # Tile grids to search when no face is found in the whole photo: 2x2, then 4x4, each overlapping by half.
 FACE_SEARCH_LEVELS = (2, 4)
+# MediaPipe fails on an empty image and then on every later call, so nothing smaller than this goes to it.
+MIN_FACE_TILE = 32
+
+# The model code and weights in use, pinned so an upstream change cannot alter or break the server.
+# setup.sh checks the code out at these commits; models.py loads the weights at these revisions.
+VOICE_CODE_COMMIT = "928619f0bb0e0eef8791c9a3e501ca49fd9fb399"      # github.com/thehimanshhu/Group-3-DS-and-AI-Lab-Project
+FACE_CODE_COMMIT = "387a42266dd385fbe8f7626c5d3aa03eea3bfaab"       # github.com/yermandy/GenD
+VOICE_WEIGHTS_REVISION = "8c341c75fc1327dd9778a66515b859b37219783c"  # TarikaHedaoo/indic-deepfake-voice-detection
+FACE_WEIGHTS_REVISION = "891ce014a0308386c4d7d25b3dcf436a22db5504"   # yermandy/GenD_CLIP_L_14
 
 
 def _logit(p: float) -> float:

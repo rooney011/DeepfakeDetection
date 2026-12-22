@@ -8,12 +8,24 @@ import { callerWords } from "./words";
 const NEVER_ASKED_BY_A_BANK = ["otp", "cvv_or_pin", "card_number", "install_app"] as const;
 const WARNINGS = ["money", "open_link", "stay_on_call"] as const;
 
-/** Digits only, without +91 or a leading 0. */
+/**
+ * Digits only, without the country code or trunk prefix. The Android pop-up uses the same steps (Prefs.kt):
+ * keep digits only; drop a leading "00"; if 12 digits start with "91", drop the "91";
+ * if 11 digits start with "0", drop the "0". A number from another country keeps its code.
+ */
 export function normaliseNumber(number: string): string {
-  const digits = number.replace(/\D/g, "");
+  let digits = number.replace(/\D/g, "");
+  if (digits.startsWith("00")) digits = digits.slice(2);
   if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
   if (digits.length === 11 && digits.startsWith("0")) return digits.slice(1);
   return digits;
+}
+
+const BANK_NUMBER = new RegExp(`^${CALLER.bankPrefix}\\d{${CALLER.bankDigits - CALLER.bankPrefix.length}}$`);
+
+/** A number in the 1600 series kept for bank and other service calls: it starts with 1600 and has exactly CALLER.bankDigits digits. */
+export function isBankNumber(number: string): boolean {
+  return BANK_NUMBER.test(normaliseNumber(number));
 }
 
 export function checkCaller(input: CallerInput): CallerResult {
@@ -25,7 +37,7 @@ export function checkCaller(input: CallerInput): CallerResult {
   }
   if (input.detailsMatch === "no") scamReasons.push(callerWords.detailsDoNotMatch);
 
-  if (input.claims === "bank" && input.number !== undefined && !normaliseNumber(input.number).startsWith(CALLER.bankPrefix)) {
+  if (input.claims === "bank" && input.number !== undefined && !isBankNumber(input.number)) {
     warnings.push(callerWords.notBankNumber);
   }
   for (const item of WARNINGS) {

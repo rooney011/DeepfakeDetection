@@ -175,7 +175,8 @@ export const te: Readonly<Record<string, string>> = {
   "The face broke up or jumped during the move, which swapped faces often do.":
     "కదిలేటప్పుడు ముఖం చెదిరిపోయింది లేదా గెంతింది. మార్చిన ముఖాలు తరచుగా ఇలాగే చేస్తాయి.",
 
-  // Engine errors a page may show (photo/model.ts, photo/prepare.ts, photo/worker.ts)
+  // Engine errors a page may show (photo/model.ts, photo/prepare.ts, photo/worker.ts, photo/fetch-model.ts)
+  "This photo could not be opened in this browser.": "ఈ ఫోటోను ఈ బ్రౌజర్‌లో తెరవలేకపోయాం.",
   "The photo model could not start.": "ఫోటో మోడల్ మొదలవలేదు.",
   "This browser cannot draw images.": "ఈ బ్రౌజర్‌లో ఫోటోను తెరవడం కుదరడం లేదు.",
   "Could not load the photo model ({1}).": "ఫోటో మోడల్‌ను లోడ్ చేయలేకపోయాం ({1}).",
@@ -200,6 +201,7 @@ export const te: Readonly<Record<string, string>> = {
   "This video has no sound to check.": "ఈ వీడియోలో చెక్ చేయడానికి సౌండ్ లేదు.",
   "The file is larger than 25 MB.": "ఫైల్ 25 MB కంటే పెద్దగా ఉంది.",
   "The file is empty.": "ఫైల్ ఖాళీగా ఉంది.",
+  "This photo is too large. Please send a smaller copy.": "ఈ ఫోటో మరీ పెద్దగా ఉంది. దయచేసి చిన్న కాపీ పంపండి.",
   "Could not read this image.": "ఈ చిత్రాన్ని తెరవలేకపోయాం.",
   "Could not read this video.": "ఈ వీడియోను తెరవలేకపోయాం.",
   "This video is {1} seconds long. Please send one of {2} seconds or less.":
@@ -208,6 +210,16 @@ export const te: Readonly<Record<string, string>> = {
     "వాయిస్ టెస్ట్ ఇంకా సిద్ధంగా లేదు ({1}). ఒక నిమిషం తర్వాత మళ్ళీ ప్రయత్నించండి.",
   "The face test is not ready yet ({1}). Try again in a minute.":
     "ఫేస్ టెస్ట్ ఇంకా సిద్ధంగా లేదు ({1}). ఒక నిమిషం తర్వాత మళ్ళీ ప్రయత్నించండి.",
+
+  // remote/client.ts: remoteWords, when the model server cannot be used. {1} is the error number.
+  "Media is sent to our server only after you agree. Nothing was sent.":
+    "మీరు ఒప్పుకున్న తర్వాతే మీ ఫైల్‌ను మా సర్వర్‌కు పంపుతాం. ఏమీ పంపలేదు.",
+  "No server address is set.": "సర్వర్ అడ్రస్ ఏదీ ఇవ్వలేదు.",
+  "Could not reach the model server. Check the connection and the server address.":
+    "మోడల్ సర్వర్‌ను చేరుకోలేకపోయాం. మీ నెట్ కనెక్షన్, సర్వర్ అడ్రస్ చూసుకోండి.",
+  "The model server took too long to answer.": "మోడల్ సర్వర్ జవాబు ఇవ్వడానికి చాలా సేపు పట్టింది.",
+  "The model server sent an answer we could not read.": "మోడల్ సర్వర్ పంపిన జవాబును మేం చదవలేకపోయాం.",
+  "The model server could not check this file (error {1}).": "మోడల్ సర్వర్ ఈ ఫైల్‌ను చెక్ చేయలేకపోయింది (ఎర్రర్ {1}).",
 
   // Voice clip errors from the voice model code (server/vendor/voice/src/inference.py), passed on by the server
   "This clip is {1} s long. Please upload a clip between {2} and {3} seconds.":
@@ -242,4 +254,16 @@ export const te: Readonly<Record<string, string>> = {
   "No sign of manipulation found": "మార్పులు చేసిన ఆనవాళ్లు కనిపించలేదు",
   "Inconclusive": "ఖచ్చితంగా చెప్పలేం",
   "Sample": "శాంపిల్",
+
+  // call/room.ts callWords: thrown as PlainError when a call cannot start or ends
+  "This call link is not valid. Ask for a new link.": "ఈ కాల్ లింక్ సరైనది కాదు. కొత్త లింక్ అడగండి.",
+  "Could not reach the call room. Check the connection and try again.": "కాల్ రూమ్‌కు కనెక్ట్ కాలేకపోయాం. కనెక్షన్ చూసి మళ్ళీ ప్రయత్నించండి.",
+  "This call already has two people. Ask for a new link.": "ఈ కాల్‌లో ఇప్పటికే ఇద్దరు ఉన్నారు. కొత్త లింక్ అడగండి.",
+  "The other person left the call.": "అవతలి వ్యక్తి కాల్ నుంచి వెళ్ళిపోయారు.",
+  "The call could not connect. Try again, or use another network.": "కాల్ కనెక్ట్ కాలేదు. మళ్ళీ ప్రయత్నించండి, లేదా వేరే నెట్‌వర్క్ వాడండి.",
+  "The call was cut off. Try again.": "కాల్ మధ్యలో కట్ అయింది. మళ్ళీ ప్రయత్నించండి.",
+  "The call has ended.": "కాల్ ముగిసింది.",
+
+  // face/finder.ts: thrown when the face finder cannot load
+  "The face finder could not start.": "ముఖం వెతికే భాగం మొదలవలేదు.",
 };

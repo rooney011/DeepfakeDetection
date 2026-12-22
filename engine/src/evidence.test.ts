@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   agreeingTests,
+  channelsFor,
   combinedLikelihood,
   logit,
   sigmoid,
@@ -109,5 +110,32 @@ describe("agreeing tests", () => {
 
   it("counts weak fake signs but not tests pointing away from a fake", () => {
     expect(agreeingTests([result("voice", 0.95), result("face_swap", 0.65), result("origin", 0.1)])).toEqual(["voice", "face_swap"]);
+  });
+});
+
+describe("channels of each kind of check", () => {
+  it("gives a video picture and sound, and every other kind one channel", () => {
+    expect(channelsFor("video").sort()).toEqual(["audio", "visual"]);
+    expect(channelsFor("photo")).toEqual(["visual"]);
+    expect(channelsFor("live")).toEqual(["visual"]);
+    expect(channelsFor("voice")).toEqual(["audio"]);
+    expect(channelsFor("caller")).toEqual([]);
+  });
+
+  it("keeps a channel with no evidence at 50% when the kind is given", () => {
+    expect(combinedLikelihood([result("voice", 0.03)], "video")).toBe(0.5);
+    expect(combinedLikelihood([result("voice", 0.03)], "voice")).toBeCloseTo(0.03, 10);
+    expect(combinedLikelihood([result("voice", 0.03)])).toBeCloseTo(0.03, 10);
+  });
+
+  it("changes nothing for a photo, a voice note or a live call", () => {
+    expect(combinedLikelihood([result("photo", 0.04)], "photo")).toBeCloseTo(0.04, 10);
+    expect(combinedLikelihood([result("live_turn", 0.2)], "live")).toBeCloseTo(0.2, 10);
+    expect(combinedLikelihood([], "photo")).toBe(0.5);
+    expect(combinedLikelihood([], "caller")).toBe(0.5);
+  });
+
+  it("still lets the higher channel win in a video", () => {
+    expect(combinedLikelihood([result("face_swap", 0.05), result("voice", 0.97)], "video")).toBeCloseTo(0.97, 10);
   });
 });

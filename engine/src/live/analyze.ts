@@ -21,19 +21,30 @@ export interface Frame {
   handOverFace: boolean;
 }
 
+export interface Point {
+  x: number;
+  y: number;
+}
+
 export interface Glitches {
+  /** Frames counted: from the first frame with a face to the end. */
   frames: number;
   lost: number;
   jumps: number;
   rate: number;
 }
 
-/** Frames where the face vanished, and frames where its box jumped or changed size suddenly. */
+/**
+ * Frames where the face vanished, and frames where its box jumped or changed size suddenly.
+ * Frames before the first face are not counted at all: the video may still be starting, or the person settling in.
+ */
 export function glitches(frames: readonly Frame[]): Glitches {
+  const first = frames.findIndex((f) => f.face !== null);
+  const counted = first < 0 ? [] : frames.slice(first);
   let lost = 0;
   let jumps = 0;
   let previous: Box | null = null;
-  for (const frame of frames) {
+  for (const frame of counted) {
     if (!frame.face) {
       lost++;
       continue;
@@ -45,14 +56,37 @@ export function glitches(frames: readonly Frame[]): Glitches {
     }
     previous = frame.face;
   }
-  const rate = frames.length === 0 ? 0 : (lost + jumps) / frames.length;
-  return { frames: frames.length, lost, jumps, rate };
+  const rate = counted.length === 0 ? 0 : (lost + jumps) / counted.length;
+  return { frames: counted.length, lost, jumps, rate };
 }
 
 /** Starting guess: the glitch rate mapped to a chance of a swapped face. */
 export function glitchProbability(rate: number): number {
   return 1 / (1 + Math.exp(-LIVE.glitchSlope * (rate - LIVE.glitchAtHalf)));
 }
+
+/**
+ * Whether any hand has at least 30% of its points inside the face box.
+ * The points and the box must use the same units: the tracker passes both as shares of the video's width and height.
+ */
+export function handCoversFace(hands: readonly (readonly Point[])[], face: Box): boolean {
+  const inside = (p: Point) => p.x >= face.x && p.x <= face.x + face.w && p.y >= face.y && p.y <= face.y + face.h;
+  return hands.some((hand) => hand.length > 0 && hand.filter(inside).length / hand.length >= LIVE.handShare);
+}
+
+/**
+ * Where the head rests: the median yaw of the frames with a face, or 0 (the camera's axis) when there is none.
+ * The live_look runner takes it from the look move, and the head turn is measured from it.
+ */
+export function restingYaw(frames: readonly Frame[]): number {
+  const yaws = frames.flatMap((f) => (f.face && f.yaw !== null && Number.isFinite(f.yaw) ? [f.yaw] : [])).sort((a, b) => a - b);
+  if (yaws.length === 0) return 0;
+  const middle = Math.floor(yaws.length / 2);
+  return yaws.length % 2 === 1 ? (yaws[middle] ?? 0) : ((yaws[middle - 1] ?? 0) + (yaws[middle] ?? 0)) / 2;
+}
+
+/** Degrees the head is turned away from where it rests. A frame with no yaw counts as not turned. */
+const turnedBy = (frame: Frame, restYaw: number): number => (frame.yaw === null ? 0 : Math.abs(frame.yaw - restYaw));
 
 const result = (id: TestId, probability: number | null, finding: string, ms: number, notUseful = false): TestResult => ({
   id,
@@ -77,24 +111,39 @@ export function analyzeLook(frames: readonly Frame[]): TestResult {
   return result("live_look", glitchProbability(glitches(frames).rate), liveWords.lookDone, span(frames));
 }
 
-/** live_turn: did the head pass the turn angle, and did the face hold together while it turned? */
-export function analyzeTurn(frames: readonly Frame[]): TestResult {
-  const widest = Math.max(0, ...frames.map((f) => Math.abs(f.yaw ?? 0)));
+/**
+ * live_turn: did the head turn past the angle from where it rests (restYaw, from the look move),
+ * and did the face hold together while it turned?
+ */
+export function analyzeTurn(frames: readonly Frame[], restYaw = 0): TestResult {
+  const widest = Math.max(0, ...frames.map((f) => turnedBy(f, restYaw)));
   if (widest < LIVE.turnDegrees) return result("live_turn", null, liveWords.didNotTurn, span(frames), true);
   const p = glitchProbability(glitches(frames).rate);
   return result("live_turn", p, moveFinding(p), span(frames));
 }
 
-/** live_hand: while a hand is over the face, a real face is simply covered; a swapped face often breaks. */
-export function analyzeHand(frames: readonly Frame[]): TestResult {
+/**
+ * The hand move's glitch rate, or null when no hand covered the face. Jumps of the face box from one frame
+ * before the hand arrives to one after it leaves, per frame in that window, so the arrival and exit count too.
+ * A covered real face may vanish: that is expected, so only jumps count. fit.ts uses the same number.
+ */
+export function handRate(frames: readonly Frame[]): number | null {
   const covered = frames.findIndex((f) => f.handOverFace);
-  if (covered < 0) return result("live_hand", null, liveWords.noHand, span(frames), true);
-  // From one frame before the hand arrives to one after it leaves, so the arrival and exit count too.
+  if (covered < 0) return null;
   const last = frames.length - 1 - [...frames].reverse().findIndex((f) => f.handOverFace);
   const during = frames.slice(Math.max(0, covered - 1), Math.min(frames.length, last + 2));
-  // A covered real face may vanish: that is expected, so only jumps count here.
   const { jumps } = glitches(during.filter((f) => f.face));
-  const p = glitchProbability(during.length === 0 ? 0 : jumps / during.length);
+  return jumps / during.length;
+}
+
+/** live_hand: while a hand is over the face, a real face is simply covered; a swapped face often breaks. */
+export function analyzeHand(frames: readonly Frame[]): TestResult {
+  const rate = handRate(frames);
+  if (rate === null) return result("live_hand", null, liveWords.noHand, span(frames), true);
+  // The tracker looks for a hand against the last face it saw, even one from an earlier move.
+  // With no face in this move there is nothing to judge.
+  if (!frames.some((f) => f.face)) return result("live_hand", null, liveWords.noFace, span(frames), true);
+  const p = glitchProbability(rate);
   return result("live_hand", p, moveFinding(p), span(frames));
 }
 
@@ -102,10 +151,23 @@ export function analyzeHand(frames: readonly Frame[]): TestResult {
 
 export const lookDone = (frames: readonly Frame[]): boolean => frames.filter((f) => f.face).length >= LIVE.lookFrames;
 
-/** Turned past the angle, and back near the front. */
-export const turnDone = (frames: readonly Frame[]): boolean =>
-  frames.some((f) => Math.abs(f.yaw ?? 0) >= LIVE.turnDegrees) && Math.abs(frames.at(-1)?.yaw ?? 90) < 10;
+/** Turned past the angle from where the head rests (restYaw), and back near it. */
+export const turnDone = (frames: readonly Frame[], restYaw = 0): boolean => {
+  const last = frames.at(-1);
+  return (
+    frames.some((f) => turnedBy(f, restYaw) >= LIVE.turnDegrees) &&
+    last !== undefined &&
+    last.yaw !== null &&
+    Math.abs(last.yaw - restYaw) < LIVE.backDegrees
+  );
+};
 
-/** A hand covered the face, and has moved away again. */
-export const handDone = (frames: readonly Frame[]): boolean =>
-  frames.some((f) => f.handOverFace) && frames.at(-1)?.handOverFace === false;
+/**
+ * A hand covered the face, then the face was seen clear of the hand in each of the last
+ * LIVE.handClearFrames frames. A face lost under the hand does not end the move, so its exit is watched too.
+ */
+export const handDone = (frames: readonly Frame[]): boolean => {
+  const clear = LIVE.handClearFrames;
+  if (frames.length <= clear) return false;
+  return frames.slice(-clear).every((f) => f.face !== null && !f.handOverFace) && frames.slice(0, -clear).some((f) => f.handOverFace);
+};

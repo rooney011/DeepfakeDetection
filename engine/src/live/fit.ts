@@ -2,10 +2,11 @@
 // so live results can stop being samples (CLAUDE.md section 10). Pure: no Node modules, so it runs anywhere.
 //
 // Each session is what dev/live.html saves: { live_look: Frame[], live_turn: Frame[], live_hand: Frame[] }.
-// Every finished move gives one glitch rate, worked out exactly as analyzeTurn and analyzeHand do.
+// Every finished move gives one glitch rate, worked out exactly as analyzeTurn and analyzeHand do. As in liveRunners,
+// the head turn is measured from where the head rested during the session's look move.
 // A one-variable logistic regression (rate -> swapped) then gives the two limits.
 
-import { type Frame, analyzeHand, analyzeLook, analyzeTurn, glitches } from "./analyze";
+import { type Frame, analyzeHand, analyzeLook, analyzeTurn, glitches, handRate, restingYaw } from "./analyze";
 
 export type LiveLabel = "real" | "swapped";
 export type LiveStep = "live_look" | "live_turn" | "live_hand";
@@ -71,21 +72,16 @@ const FEW_SESSIONS = 10;
 /**
  * The glitch rate the analysis would use for this move, or null when the move was not finished
  * (the analysis would call it not useful). Mirrors analyzeLook, analyzeTurn and analyzeHand in analyze.ts.
+ * restYaw is where the head rested during the look move (restingYaw), used only by the head turn.
  */
-export function stepRate(step: LiveStep, frames: readonly Frame[]): number | null {
+export function stepRate(step: LiveStep, frames: readonly Frame[], restYaw = 0): number | null {
   if (step === "live_look") {
     return analyzeLook(frames).sign === "not_useful" ? null : glitches(frames).rate;
   }
   if (step === "live_turn") {
-    return analyzeTurn(frames).sign === "not_useful" ? null : glitches(frames).rate;
+    return analyzeTurn(frames, restYaw).sign === "not_useful" ? null : glitches(frames).rate;
   }
-  if (analyzeHand(frames).sign === "not_useful") return null;
-  // Same window and count as analyzeHand: one frame before the hand arrives to one after it leaves, jumps only.
-  const covered = frames.findIndex((f) => f.handOverFace);
-  const last = frames.length - 1 - [...frames].reverse().findIndex((f) => f.handOverFace);
-  const during = frames.slice(Math.max(0, covered - 1), Math.min(frames.length, last + 2));
-  const { jumps } = glitches(during.filter((f) => f.face));
-  return during.length === 0 ? 0 : jumps / during.length;
+  return analyzeHand(frames).sign === "not_useful" ? null : handRate(frames);
 }
 
 /** Mann-Whitney AUC: how often a swapped rate is above a real one, ties counting half. */
@@ -205,8 +201,9 @@ export function fitLiveLimits(sessions: readonly LabelledSession[], options: Fit
       throw new Error(`Session ${session.name ?? index + 1} has label "${String(session.label)}": use "real" or "swapped".`);
     }
     let gave = false;
+    const restYaw = restingYaw(session.frames.live_look ?? []);
     for (const step of LIVE_STEPS) {
-      const rate = stepRate(step, session.frames[step] ?? []);
+      const rate = stepRate(step, session.frames[step] ?? [], restYaw);
       if (rate === null) continue;
       rates[step][session.label].push(rate);
       if (steps.includes(step)) {

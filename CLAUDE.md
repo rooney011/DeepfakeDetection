@@ -23,16 +23,19 @@ Everything a new Claude Code session needs to know about this project. `BUILD.md
 | Shared result format and sample results | Ready: `contract/`, frozen |
 | Voice model | **Moved to next steps** at the 9 pm checkpoint (22 Dec): no recordings of our own voices yet. The server endpoint and the fitting tool stay; do not demo or quote voice results |
 | Face-swap model | Run once on 32 sample faces, not tuned, not trustworthy yet |
-| Agent, evidence engine, caller rules, report in English | Ready and tested: `engine/`. Its limits are starting guesses, not yet fitted on our recordings |
-| Photo test in the browser | Works in desktop Chromium: preparation matches Python exactly, scores differ by up to 0.09 because the int8 model behaves differently on each runtime. Not yet tried on a phone |
+| Agent, evidence engine, caller rules, report in English | Ready and tested: `engine/`. Its limits are starting guesses, not yet fitted on our recordings. Reviewed and fixed on 22 Dec: "No sign" now needs the face-swap test whenever a face is present, a video cannot reach "No sign" from its sound alone, checks can be stopped, and pages get each step as it happens (`onStep`) |
+| Photo test in the browser | Works in desktop Chromium: preparation matches Python exactly, scores differ by up to 0.09 (0.14 on one 24 MP photo) because the int8 model behaves differently on each runtime. Big photos are now read in strips so an iPhone can open them, untried on an iPhone. Not yet tried on a phone |
+| Face finder and one-call photo check | Built: `engine/src/face/` finds faces in the browser (faces about 160 px or wider in a 4K photo), `checkPhoto()` in `engine/src/checks/` runs the whole photo check. One false face on a moon wallpaper on the GPU. Not tried on a phone |
 | Photo quality check | Blur is now judged by edge width, so smooth photos are no longer called "too blurred". Limits measured on 7 wallpapers and 3 public photos with simulated blur, not yet on phone photos |
 | Engine to server connection | Built in `engine/src/remote/`: face and voice tests, one request for a video, refuses without consent. Tested with a fake server and once against the local server. `server/run.sh` opens a public HTTPS address for phones; not yet run with a real tunnel |
 | Fitting tools | Built: `engine/scripts/fit-live.ts` (live check limits) and `server/scripts/fit_voice.py` (voice mapping). Tested on made-up numbers only: they wait for our recordings |
-| Model server | Built and running on the real weights. Voice: 3 of 4 example AI clips caught, 0 of 2 real clips flagged (the model's own training data, so an easy test), 6 to 8 s per clip on this laptop. Face: finds small faces too, about 2 s per photo, capped at a weak sign until tuned. Voice probability uses a placeholder mapping until fitted on our recordings |
-| Live check analysis | Built in `engine/src/live/`: face and hand tracking, head turn, glitch counting. Runs in Chromium on a still face. Not yet tried with a real person. Results marked Sample until fitted on our recordings |
+| Model server | Built and running on the real weights. Voice: 3 of 4 example AI clips caught, 0 of 2 real clips flagged (the model's own training data, so an easy test), 6 to 8 s per clip on this laptop. Face: finds small faces too, about 2 s per photo, capped at a weak sign until tuned. Voice probability uses a placeholder mapping until fitted on our recordings. Reviewed and fixed on 22 Dec: rooms work on the real server, huge or long uploads are refused before decoding, leftover uploads are deleted at start, model code and weights pinned |
+| Live check analysis | Built in `engine/src/live/`: face and hand tracking, head turn from where the head rests, glitch counting, the hand move waits until the hand has left the face. Stops after the first move when no face is seen. Runs in Chromium on a still face. Not yet tried with a real person or a real hand. Results marked Sample until fitted on our recordings |
+| Live call between two browsers | Built in `engine/src/call/`: WebRTC through the server's room, instructions shown on the other person's screen (only our own sentences). Two headless browsers connected over HTTPS through the dev server and the real model server. Not tried on phones. Without a TURN server both devices must be on the same Wi-Fi |
 | Telugu and Hindi report text | Draft in `engine/src/i18n/`, every sentence covered. **Not yet checked by a native speaker**, including the three answer labels |
 | Website and app screens | Pavan: designs in progress |
-| Android call pop-up | Built on GitHub Actions (`.github/workflows/android.yml`): download the APK from the run, then `adb install -r app-debug.apk`. Not yet tried on a phone |
+| Android call pop-up | Built on GitHub Actions (`.github/workflows/android.yml`): download the APK from the run, then `adb install -r app-debug.apk`. Signed with the team debug key in `android/debug.keystore` (password "android", not a secret), so later builds install over earlier ones; the first install after 22 Dec 10 pm needs `adb uninstall app.callcheck` once. Same 1600 rule as the engine, with unit tests. Not yet tried on a phone |
+| Guide for Pavan | `docs/ENGINE.md`: how pages call the engine, files to serve, rules a page must keep. The call, face finder and `checkPhoto()` sections are still to be added |
 | Visual design | Drafts only, **nothing approved** (section 12) |
 
 Update this table whenever something changes.
@@ -272,6 +275,9 @@ npm run samples -w @dfd/contract   # rewrite contract/samples/*.json after editi
 npm run dev -w @dfd/dev                # http://localhost:5173/photo.html
 HTTPS=1 npm run dev -w @dfd/dev        # https://<laptop IP>:5173/photo.html for a phone on the same Wi-Fi
 # live check page: http://localhost:5173/live.html (needs dev/models/face_landmarker.task and hand_landmarker.task)
+# live call between two phones on the same Wi-Fi (model server running on port 8000; /api on the dev server is passed to it):
+HTTPS=1 npm run dev -w @dfd/dev -- --host   # phone A opens https://<laptop IP>:5173/call.html, phone B opens the #join= link it shows
+# face finder page: http://localhost:5173/face.html
 
 # model server setup: environment in ~/.venvs/dfd-server, model code in server/vendor/, weights in the Hugging Face cache
 bash server/setup.sh

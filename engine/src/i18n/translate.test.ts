@@ -4,14 +4,17 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { runAgent } from "../agent";
 import type { Cause } from "../answer";
+import { callWords } from "../call/room";
 import { checkCaller } from "../caller";
+import { CANNOT_OPEN } from "../photo/prepare";
 import { COMPRESSED_A_LOT } from "../photo/quality";
+import { remoteWords } from "../remote/client";
 import { FORBIDDEN, result } from "../testing";
 import { TESTS } from "../thresholds";
 import * as words from "../words";
 import { hi } from "./hi";
 import { te } from "./te";
-import { type Lang, translate, translateCaller, translateReport } from "./translate";
+import { type Lang, canTranslate, translate, translateCaller, translateReport } from "./translate";
 
 // ---------------------------------------------------------------------------------------------
 // Every sentence the engine can write, built by calling words.ts for every kind, cause,
@@ -76,6 +79,7 @@ const SERVER_MESSAGES = [
   "This video has no sound to check.",
   "The file is larger than 25 MB.",
   "The file is empty.",
+  "This photo is too large. Please send a smaller copy.",
   "Could not read this image.",
   "Could not read this video.",
   "This video is {1} seconds long. Please send one of {2} seconds or less.",
@@ -88,6 +92,15 @@ const VOICE_CLIP_ERRORS = [
   "Could not read the audio file ({1}).",
   "Less than {1} s of speech is left after trimming silence.",
 ];
+/** remote/client.ts remoteWords. Thrown as PlainError, so they reach the report. {1} is the error number. */
+const REMOTE_SENTENCES = [
+  "Media is sent to our server only after you agree. Nothing was sent.",
+  "No server address is set.",
+  "Could not reach the model server. Check the connection and the server address.",
+  "The model server took too long to answer.",
+  "The model server sent an answer we could not read.",
+  "The model server could not check this file (error {1}).",
+];
 /** Errors the photo model can raise, which a page may show (engine/src/photo). */
 const ENGINE_ERRORS = [
   "The photo model could not start.",
@@ -95,8 +108,12 @@ const ENGINE_ERRORS = [
   "Could not load the photo model ({1}).",
   "The photo model is not loaded.",
 ];
-/** Sentences from photo/quality.ts that reach a finding. */
-const QUALITY_SENTENCES = [COMPRESSED_A_LOT];
+/** Sentences kept in a constant in engine/src/photo: one reaches a finding, one is thrown as a PlainError. */
+const PHOTO_SENTENCES = [COMPRESSED_A_LOT, CANNOT_OPEN];
+/** call/room.ts callWords: thrown as PlainError, so a page shows them when a call cannot start or ends. */
+const CALL_SENTENCES = Object.values(callWords);
+/** face/finder.ts: the one error a page may show when the face finder cannot load. */
+const FACE_SENTENCES = ["The face finder could not start."];
 /** Fixed labels from CLAUDE.md section 3: the three answers and the word "Sample". */
 const LABELS = ["Likely manipulated", "No sign of manipulation found", "Inconclusive", "Sample"];
 
@@ -119,7 +136,10 @@ const ALL = [
     ...SERVER_SENTENCES,
     ...VOICE_CLIP_ERRORS,
     ...ENGINE_ERRORS,
-    ...QUALITY_SENTENCES,
+    ...REMOTE_SENTENCES,
+    ...PHOTO_SENTENCES,
+    ...CALL_SENTENCES,
+    ...FACE_SENTENCES,
     ...sampleSentences(),
     ...LABELS,
   ]),
@@ -201,13 +221,23 @@ describe("the English sentences", () => {
     }
   });
 
+  it("match the face finder's error in face/finder.ts", () => {
+    const source = readFileSync(new URL("../face/finder.ts", import.meta.url), "utf8");
+    for (const s of FACE_SENTENCES) expect(source).toContain(`"${s}"`);
+  });
+
+  it("match remoteWords in remote/client.ts", () => {
+    const fromSource = Object.values(remoteWords).map((w) => (typeof w === "function" ? w(987654).replace("987654", "{1}") : w));
+    expect([...fromSource].sort()).toEqual([...REMOTE_SENTENCES].sort());
+  });
+
   // Only the photo code: its errors reach the page when the model cannot load. live/fit.ts is a tool for us.
   it("match the errors the photo code can raise", () => {
     const thrown: RegExp[] = [];
     const dir = new URL("../photo/", import.meta.url);
     for (const file of readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))) {
       for (const line of readFileSync(new URL(file, dir), "utf8").split("\n")) {
-        if (!line.includes("new Error(")) continue;
+        if (!/new (Plain)?Error\(/.test(line)) continue;
         for (const m of line.matchAll(/"([A-Z][^"]*\.)"|`([A-Z][^`]*\.)`/g)) {
           thrown.push(m[1] ? sourcePattern(m[1], /(?!)/) : sourcePattern(m[2] as string, /\$\{[^}]*\}/));
         }
@@ -322,6 +352,21 @@ describe("translate", () => {
       expect(translate("First new one.  Second new one.", lang)).toBe("First new one.  Second new one.");
       // A decimal point is not the end of a sentence.
       expect(translate("This clip is 1.4 s long. Please upload a clip between 2 and 60 seconds.", lang)).not.toContain("1.4 s long");
+    }
+  });
+
+  it("says whether text can go into a PlainError: every sentence must have both entries", () => {
+    for (const text of [
+      CANNOT_OPEN,
+      "This photo is too large. Please send a smaller copy.",
+      remoteWords.httpError(404),
+      "The voice test is not ready yet (loading). Try again in a minute.",
+      `${words.photoWords.qualityOk} ${COMPRESSED_A_LOT}`,
+    ]) {
+      expect(canTranslate(text), text).toBe(true);
+    }
+    for (const text of ["Not Found", "", "  ", "This photo is too large.", `${CANNOT_OPEN} Something new.`, "constructor"]) {
+      expect(canTranslate(text), text).toBe(false);
     }
   });
 

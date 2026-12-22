@@ -11,6 +11,7 @@ import android.graphics.PixelFormat
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -24,7 +25,7 @@ object CallPopup {
     private var shown: View? = null
 
     fun message(number: String): String =
-        if (Prefs.digits(number).startsWith("1600"))
+        if (Prefs.isBankRange(number))
             "This number range is kept for banks and government. Still never share an OTP."
         else
             "Unknown number. Says they are your bank?"
@@ -34,8 +35,13 @@ object CallPopup {
         Intent(Intent.ACTION_VIEW, Uri.parse("${Prefs.webAddress(context)}/caller#n=${Uri.encode(number)}"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+    /** Falls back to the notification when the pop-up is not allowed or cannot be shown, so it never crashes. */
     fun show(context: Context, number: String) {
         Handler(Looper.getMainLooper()).post {
+            if (!Settings.canDrawOverlays(context)) {
+                notify(context, number)
+                return@post
+            }
             val windows = context.getSystemService(WindowManager::class.java)
             shown?.let { runCatching { windows.removeView(it) } }
             val close = { shown?.let { runCatching { windows.removeView(it) } }; shown = null }
@@ -47,7 +53,7 @@ object CallPopup {
                 addView(LinearLayout(context).apply {
                     addView(Button(context).apply {
                         text = "Check caller"
-                        setOnClickListener { context.startActivity(checkIntent(context, number)); close() }
+                        setOnClickListener { runCatching { context.startActivity(checkIntent(context, number)) }; close() }
                     })
                     addView(Button(context).apply { text = "Close"; setOnClickListener { close() } })
                 })
@@ -59,7 +65,13 @@ object CallPopup {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT,
             ).apply { gravity = Gravity.TOP; y = 120 }
-            windows.addView(box, params)
+            try {
+                windows.addView(box, params)
+            } catch (e: RuntimeException) {
+                // For example BadTokenException when the permission was removed after the check above.
+                notify(context, number)
+                return@post
+            }
             shown = box
             Handler(Looper.getMainLooper()).postDelayed({ if (shown === box) close() }, 60_000)
         }

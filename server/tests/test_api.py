@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from fastapi import WebSocketDisconnect
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -101,24 +102,34 @@ def test_unreadable_image():
     assert r.status_code == 400
 
 
-def test_leaves_no_temp_files():
-    before = set(Path(tempfile.gettempdir()).glob("dfd-*"))
-    client().post("/check/video", files={"file": ("v.mp4", b"not a video")}, data={"consent": "true"})
-    assert set(Path(tempfile.gettempdir()).glob("dfd-*")) == before
+def test_leaves_no_temp_files(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    system_before = set(Path(tempfile.gettempdir()).glob("dfd-*"))
+    with client() as c:  # as a context manager, so the app starts and uses its private temp folder
+        r = c.post("/check/video", files={"file": ("v.mp4", b"not a video")}, data={"consent": "true"})
+        assert r.status_code == 400
+        [run] = [p for p in (tmp_path / "dfd").iterdir() if p.name.startswith("run-")]
+        assert [p.name for p in run.iterdir()] == [".lock"]
+    assert not run.exists()
+    assert set(Path(tempfile.gettempdir()).glob("dfd-*")) == system_before
 
 
-def test_room_passes_messages_between_two_people_only():
-    c = client()
-    with c.websocket_connect("/room/abcd-1234") as a, c.websocket_connect("/room/abcd-1234") as b:
-        assert a.receive_text() == '{"type":"peer-joined"}'
-        a.send_text('{"type":"offer"}')
-        assert b.receive_text() == '{"type":"offer"}'
-        with pytest.raises(Exception):
-            with c.websocket_connect("/room/abcd-1234") as third:
-                third.receive_text()
+def test_room_passes_messages_between_two_people_only(tmp_path, monkeypatch):
+    # As a context manager every connection shares one event loop, as under uvicorn. Without it each connection
+    # gets its own loop and thread, and the shared room could hang about 1 run in 40 (seen before these fixes too).
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    with client() as c:
+        with c.websocket_connect("/room/abcd-1234") as a, c.websocket_connect("/room/abcd-1234") as b:
+            assert a.receive_text() == '{"type":"peer-joined"}'
+            a.send_text('{"type":"offer"}')
+            assert b.receive_text() == '{"type":"offer"}'
+            with pytest.raises(WebSocketDisconnect):
+                with c.websocket_connect("/room/abcd-1234") as third:
+                    third.receive_text()
 
 
-def test_room_refuses_bad_codes():
-    with pytest.raises(Exception):
-        with client().websocket_connect("/room/x") as ws:
+def test_room_refuses_bad_codes(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    with client() as c, pytest.raises(WebSocketDisconnect):
+        with c.websocket_connect("/room/x") as ws:
             ws.receive_text()

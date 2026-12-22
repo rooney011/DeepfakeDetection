@@ -3,7 +3,11 @@
 Both vendor codebases name their package `src`. Each one gets its own set of `src` modules, swapped into
 sys.modules only while its code runs. Heavy jobs run one at a time (main.py), so the swap is never shared.
 """
+import io
+import os
+import subprocess
 import sys
+import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -41,11 +45,86 @@ class ClipError(ValueError):
     """The clip cannot be scored. The message is plain and safe to show."""
 
 
+def clip_length_error(seconds: float, limits: tuple[float, float]) -> ClipError:
+    """The voice code's own sentence (vendor/voice/src/inference.py, prepare), so the translations still match."""
+    low, high = limits
+    return ClipError(f"This clip is {seconds:.1f} s long. Please upload a clip between {low:g} and {high:g} seconds.")
+
+
+def bounded_audio(data: bytes, limits: tuple[float, float]) -> bytes:
+    """The clip as a WAV the voice code can decode in full without risk: never more than limits[1] + 1 seconds.
+
+    A small file can hold hours of sound (an hour of silence is 180 KB as FLAC), and the voice code decodes the
+    whole file before it checks the length, with no time limit when it falls back to FFmpeg. So:
+    - A file libsndfile opens (WAV, FLAC, OGG, MP3) is refused when its header gives more than limits[1] + 1
+      seconds. Otherwise it is decoded here, which stops at the header's length, and passed on as a 32-bit float
+      WAV: the voice code then reads exactly the samples it would have read from the original.
+    - Anything else (m4a, webm), and files with an unknown length, more than 2 channels or a very high rate,
+      go through FFmpeg with a size and a time limit, as in the voice code's own m4a path.
+    Raises ClipError, in the voice code's own words, when the clip is too long or cannot be read.
+    """
+    import soundfile as sf
+
+    keep = limits[1] + 1
+    audio = None
+    try:
+        with sf.SoundFile(io.BytesIO(data)) as f:
+            rate, channels, frames = f.samplerate, f.channels, f.frames
+            usual = 0 < rate <= t.MAX_AUDIO_RATE and 0 < channels <= t.MAX_AUDIO_CHANNELS and frames < rate * 30 * 86400
+            if usual and frames > keep * rate:
+                raise clip_length_error(frames / rate, limits)
+            if usual:
+                audio = f.read(dtype="float32", always_2d=True)
+    except ClipError:
+        raise
+    except Exception:  # noqa: BLE001  (a format libsndfile cannot read, such as m4a: FFmpeg tries, as in the voice code)
+        audio = None
+    if audio is None:
+        return _ffmpeg_wav(data, limits)
+    out = io.BytesIO()
+    sf.write(out, audio, rate, format="WAV", subtype="FLOAT")
+    return out.getvalue()
+
+
+def _ffmpeg_wav(data: bytes, limits: tuple[float, float]) -> bytes:
+    """Mono WAV of the first limits[1] + 1 seconds, at the file's own rate (the voice code resamples it, exactly as
+    it does for its own m4a path). Too long: ClipError with the length from the header when it gives one."""
+    from .media import header_seconds, run_ffmpeg
+
+    keep = limits[1] + 1
+    most_bytes = int(keep * t.MAX_AUDIO_RATE * 2) + 4096
+    # The vendor used this suffix for its own m4a temp file. The file lands in the server's private temp folder.
+    with tempfile.NamedTemporaryFile(suffix=".m4a") as tmp:
+        tmp.write(data)
+        tmp.flush()
+        args = ["-v", "error", "-i", tmp.name, "-t", f"{keep:g}", "-vn", "-ac", "1", "-fs", str(most_bytes), "-f", "wav", "pipe:1"]
+        try:
+            wav = run_ffmpeg(args, t.FFMPEG_AUDIO_SECONDS, stdout=subprocess.PIPE, check=True).stdout
+        except (subprocess.SubprocessError, OSError) as error:
+            raise ClipError(f"Could not read the audio file ({type(error).__name__}).") from error
+        seconds = _wav_seconds(wav)
+        if seconds >= keep - 0.05:
+            raise clip_length_error(max(seconds, header_seconds(tmp.name) or 0.0), limits)
+    return wav
+
+
+def _wav_seconds(wav: bytes) -> float:
+    import soundfile as sf
+
+    try:
+        info = sf.info(io.BytesIO(wav))
+    except (sf.LibsndfileError, RuntimeError):
+        return 0.0  # the voice code reports it as unreadable
+    return info.frames / info.samplerate if info.samplerate else 0.0
+
+
 class VoiceModel:
     """Indic voice detector F-01. Research use only."""
 
     def __init__(self):
         self.vendor = Vendor(VENDOR / "voice")
+        # The voice code takes the weights revision from MODEL_REVISION only (src/inference.py, load_detector).
+        os.environ["MODEL_REVISION"] = t.VOICE_WEIGHTS_REVISION
         with self.vendor.active():
             from src.inference import load_detector, load_settings
 
@@ -58,8 +137,10 @@ class VoiceModel:
             from src.inference import AudioError, check_wave, length_limits, prepare
             from src.preprocess import TARGET_SR
 
+            limits = length_limits(self.settings)
+            data = bounded_audio(data, limits)
             try:
-                wave = prepare(data, length_limits(self.settings))
+                wave = prepare(data, limits)
             except AudioError as error:
                 raise ClipError(str(error)) from error
             wave = wave[: TARGET_SR * t.VOICE_SCORE_SECONDS]
@@ -72,19 +153,24 @@ def find_faces(rgb: np.ndarray, detect, levels=t.FACE_SEARCH_LEVELS) -> list[np.
     a good part of what it sees, so a small face in a big photo needs a closer look.
 
     detect(rgb) returns five-point landmarks for each face in that image. Tiles overlap by half,
-    and a face found in two tiles is kept once.
+    and a face found in two tiles is kept once. Nothing smaller than MIN_FACE_TILE on a side goes to detect.
     """
+    h, w = rgb.shape[:2]
+    if min(h, w) < t.MIN_FACE_TILE:
+        return []
     faces = detect(rgb)
     if faces:
         return faces
-    h, w = rgb.shape[:2]
     for n in levels:
         tile_w, tile_h = 2 * w // (n + 1), 2 * h // (n + 1)
         found: list[np.ndarray] = []
         for i in range(n):
             for j in range(n):
                 x0, y0 = i * w // (n + 1), j * h // (n + 1)
-                for face in detect(np.ascontiguousarray(rgb[y0 : y0 + tile_h, x0 : x0 + tile_w])):
+                tile = rgb[y0 : y0 + tile_h, x0 : x0 + tile_w]
+                if min(tile.shape[:2]) < t.MIN_FACE_TILE:
+                    continue
+                for face in detect(np.ascontiguousarray(tile)):
                     face = face + np.array([x0, y0], dtype=np.float32)
                     eyes = np.linalg.norm(face[1] - face[0])
                     if all(np.linalg.norm(face[2] - other[2]) > eyes for other in found):
@@ -118,25 +204,40 @@ class FaceModel:
         """Fetch the weights first, without holding the job lock, so other tests keep working meanwhile."""
         from huggingface_hub import snapshot_download
 
-        snapshot_download("yermandy/GenD_CLIP_L_14")
+        snapshot_download("yermandy/GenD_CLIP_L_14", revision=t.FACE_WEIGHTS_REVISION)
         files = ["*.json", "*.txt", "*.safetensors"]
         snapshot_download("openai/clip-vit-large-patch14", allow_patterns=files)  # GenD's backbone
         snapshot_download("openai/clip-vit-base-patch16", allow_patterns=["*.json", "*.txt"])  # its image preprocessor
 
     def __init__(self):
-        import mediapipe as mp
-        from mediapipe.tasks.python import BaseOptions, vision
-
         self.vendor = Vendor(VENDOR / "gend")
         with self.vendor.active():
             import torch
             from src.hf.modeling_gend import GenD
 
             self.torch = torch
-            self.model = GenD.from_pretrained("yermandy/GenD_CLIP_L_14").eval()
+            self.model = GenD.from_pretrained("yermandy/GenD_CLIP_L_14", revision=t.FACE_WEIGHTS_REVISION).eval()
+        self.start_landmarker()
+
+    def start_landmarker(self):
+        import mediapipe as mp
+        from mediapipe.tasks.python import BaseOptions, vision
+
         self.mp = mp
-        options = vision.FaceLandmarkerOptions(base_options=BaseOptions(model_asset_path=str(LANDMARKER)), num_faces=4)
-        self.landmarker = vision.FaceLandmarker.create_from_options(options)
+        self.landmarker_options = vision.FaceLandmarkerOptions(base_options=BaseOptions(model_asset_path=str(LANDMARKER)), num_faces=4)
+        self.landmarker = vision.FaceLandmarker.create_from_options(self.landmarker_options)
+
+    def restart_landmarker(self):
+        """After one failed call MediaPipe's graph stays broken ("Graph has errors"), so it is replaced."""
+        from mediapipe.tasks.python import vision
+
+        broken, self.landmarker = self.landmarker, None
+        if broken is not None:
+            try:
+                broken.close()
+            except Exception:  # noqa: BLE001  (it is being replaced anyway)
+                pass
+        self.landmarker = vision.FaceLandmarker.create_from_options(self.landmarker_options)
 
     def landmarks(self, rgb: np.ndarray) -> list[np.ndarray]:
         return find_faces(rgb, self._detect)
@@ -144,7 +245,15 @@ class FaceModel:
     def _detect(self, rgb: np.ndarray) -> list[np.ndarray]:
         """Five points per face, in GenD's order: eyes, nose tip, mouth corners, each pair left to right in the image."""
         h, w = rgb.shape[:2]
-        found = self.landmarker.detect(self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb)))
+        if min(h, w) < t.MIN_FACE_TILE:
+            return []
+        if self.landmarker is None:  # a restart failed last time
+            self.restart_landmarker()
+        try:
+            found = self.landmarker.detect(self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb)))
+        except RuntimeError:
+            self.restart_landmarker()  # so this input cannot break the face test for every later request
+            raise
         faces = []
         for points in found.face_landmarks:
             xy = lambda i: (points[i].x * w, points[i].y * h)  # noqa: E731
