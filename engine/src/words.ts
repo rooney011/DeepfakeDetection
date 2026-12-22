@@ -128,3 +128,17 @@ export const callerWords = {
   nothingProves: "Nothing they said proves who they are.",
   nextStep: "Hang up and call the number printed on your card.",
 } as const;
+
+// Photo test findings.
+
+export const photoWords = {
+  qualityOk: "The photo is sharp and large enough to check.",
+  tooSmall: "The photo is too small to check well.",
+  tooBlurred: "The photo is too blurred to check well.",
+  strong: "The photo test found strong signs that this image was made by AI.",
+  some: "The photo test found some signs that this image was made by AI.",
+  unclear: "The photo test found no clear sign either way.",
+  none: "The photo test found no sign that this image was made by AI.",
+  stabilityHeld: "The sign held after a small change to the photo.",
+  stabilityBroke: "The sign went away after a small change to the photo, so we do not trust it.",
+} as const;

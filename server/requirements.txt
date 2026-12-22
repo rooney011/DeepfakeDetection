@@ -1,0 +1,14 @@
+# Model server (BUILD.md section 7). PyTorch CPU is installed first by setup.sh.
+transformers==4.56.2
+huggingface-hub<1.0
+fastapi
+uvicorn
+python-multipart
+soundfile
+scipy
+pyyaml
+imageio-ffmpeg
+mediapipe
+opencv-python-headless
+pillow
+numpy

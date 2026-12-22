@@ -24,6 +24,8 @@ Everything a new Claude Code session needs to know about this project. `BUILD.md
 | Voice model | Run once on 100 clips, not connected |
 | Face-swap model | Run once on 32 sample faces, not tuned, not trustworthy yet |
 | Agent, evidence engine, caller rules, report in English | Ready and tested: `engine/`. Its limits are starting guesses, not yet fitted on our recordings |
+| Photo test in the browser | Works in desktop Chromium: preparation matches Python exactly, scores differ by up to 0.09 because the int8 model behaves differently on each runtime. Not yet tried on a phone |
+| Model server | Setup script ready: `server/setup.sh`. No endpoints yet |
 | Live check, Telugu and Hindi report text | Not started |
 | Website and app screens | Pavan: designs in progress |
 | Server, Android pop-up | Not started |
@@ -259,6 +261,15 @@ npm install
 npm test            # tests in every package
 npm run typecheck   # TypeScript check in every package
 npm run samples -w @dfd/contract   # rewrite contract/samples/*.json after editing contract/src/samples.ts
+```
+
+```bash
+# plain photo test page, dev only (never part of the product)
+npm run dev -w @dfd/dev                # http://localhost:5173/photo.html
+HTTPS=1 npm run dev -w @dfd/dev        # https://<laptop IP>:5173/photo.html for a phone on the same Wi-Fi
+
+# model server setup: environment in ~/.venvs/dfd-server, model code in server/vendor/, weights in the Hugging Face cache
+bash server/setup.sh
 ```
 
 Packages export their TypeScript source directly, so the web app needs `transpilePackages: ["@dfd/contract", "@dfd/engine"]` in `next.config`.

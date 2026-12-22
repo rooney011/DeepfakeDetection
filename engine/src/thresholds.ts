@@ -101,3 +101,6 @@ export const TESTS: Readonly<Record<TestId, TestSpec>> = {
     requires: [], strength: 0.8, weight: 1, seconds: 8,
   },
 };
+
+/** Quality check. Below minShortSide pixels, or sharpness below minSharpness, the photo test is not useful. Sharpness is a starting guess. */
+export const QUALITY = { minShortSide: 200, minSharpness: 10 } as const;

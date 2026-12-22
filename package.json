@@ -4,7 +4,8 @@
   "type": "module",
   "workspaces": [
     "contract",
-    "engine"
+    "engine",
+    "dev"
   ],
   "scripts": {
     "test": "npm run test --workspaces --if-present",

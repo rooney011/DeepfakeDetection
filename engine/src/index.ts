@@ -18,3 +18,6 @@ export {
 export { buildReport, manipulationOf, sha256Hex } from "./report";
 export * as thresholds from "./thresholds";
 export type { CheckKind } from "./words";
+export { PhotoModel, type PhotoModelOptions } from "./photo/model";
+export { preparePhoto, type PreparedPhoto } from "./photo/prepare";
+export { photoRunners } from "./photo/runners";
