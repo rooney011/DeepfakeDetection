@@ -277,3 +277,41 @@ describe("a strong voice sign needs no second test (team decision, 23 Dec)", () 
     expect(d.answer).not.toBe("likely_manipulated");
   });
 });
+
+describe("the voice test in a live check (decided 23 Dec)", () => {
+  const live = (results: TestResult[], extra: Partial<DecideInput> = {}): DecideInput =>
+    photoInput(results, { kind: "live", hasFace: true, consent: true, ...extra });
+  const moves = (p: number) => [result("live_look", p), result("live_turn", p), result("live_hand", p)];
+
+  it("a voice note alone at 0.95 is still likely_manipulated", () => {
+    const d = decide({ ...photoInput([result("voice", 0.95)]), kind: "voice", consent: true });
+    expect(d.answer).toBe("likely_manipulated");
+    expect(d.cause).toBe("one_strong_test");
+  });
+
+  it("a live check with only a strong voice sign is not: the voice needs a second test to agree", () => {
+    const d = decide(live([...moves(0.05), result("voice", 0.95)]));
+    expect(d.likelihood).toBeGreaterThanOrEqual(0.9); // the sound channel is the higher one
+    expect(d.answer).toBe("inconclusive");
+    expect(d.cause).toBe("no_second_test");
+  });
+
+  it("a live check is likely_manipulated when a move agrees with the strong voice sign", () => {
+    const d = decide(live([result("live_look", 0.5), result("live_turn", 0.95), result("live_hand", 0.3), result("voice", 0.95)]));
+    expect(d.answer).toBe("likely_manipulated");
+    expect(d.cause).toBe("confirmed");
+  });
+
+  it("without the checker's tick, the skipped voice step does not change the answer", () => {
+    const skipped = result("voice", null, { status: "skipped", sign: "not_useful" });
+    const d = decide(live([...moves(0.05), skipped], { consent: false, refused: ["voice"] }));
+    expect(d.answer).toBe("no_sign_found");
+  });
+
+  it("a voice test that ran and failed, or heard nothing useful, blocks no_sign_found", () => {
+    const failedVoice = result("voice", null, { status: "failed", sign: "not_useful" });
+    expect(decide(live([...moves(0.05), failedVoice])).answer).toBe("inconclusive");
+    expect(decide(live([...moves(0.05), notUseful("voice")])).answer).toBe("inconclusive");
+    expect(decide(live([...moves(0.05), result("voice", 0.05)])).answer).toBe("no_sign_found");
+  });
+});

@@ -168,3 +168,15 @@ Aneesh asked for these directly, so they were made without waiting for a design.
 ### Rule words (23 December, 4:30 am)
 
 - `/check-file` and `/help`, the "Likely manipulated" answer card: the line now ends "…and a second test agrees. A strong voice sign needs no second test." (team decision by Aneesh: the voice test has no second test, so a strong voice sign now gives "Likely manipulated" on its own).
+
+## Added on 23 December, about 5 am: voice test in the live call, and both cameras on both sides
+
+Aneesh asked for both after the first real test with a phone. Each reuses your existing markup and styles.
+
+- `/check-person`: a new glass card under "Your link" with the file check's tick-box markup. Label "Also test their voice on our server.", sub-line "We record about 8 seconds of the call's sound and the server deletes it after the test." Off by default, locked while a check runs.
+- `/check-person`: when it is ticked, or once a voice result exists, a "Voice" step card joins the step row. Label "Count from one to ten out loud", then the finding; caption "Voice · N% · Sample"; white top border while the counting is asked. At 1440 px the Likelihood card wraps to a second row.
+- `/check-person`: the checker's own camera appears in the video box's bottom-right corner: 25% wide, mirrored, 12px radius, the box's existing border. While the voice test runs, "Asking them now" shows "Please count from one to ten out loud."
+- `/m/person`, checker screen: the same tick-box card under the link card; when ticked, a "Voice" StepCard in its own row under the step row (label "Count from one to ten", caption "Voice · N% · Sample"); own camera as a corner view (25% wide, 10px inset, mirrored, 12px radius, border `rgba(255,255,255,.13)`).
+- `/m/person#join=` (the other person): a new line in the "This call" card, always shown: "The person checking you may also send a few seconds of your voice to our server for a voice test. The server deletes it after the test."
+- `/m/person#join=`: the checker's video is now the main picture once it arrives, and the person's own camera moves to the corner view. Until then their own camera fills the box as before.
+- `/m/person#join=`: the instruction "Please count from one to ten out loud." can appear in the instruction slot. If the call room cannot be reached, the video box says "Could not reach the call room. Check the connection and try again." and the chip reads "Call ended".

@@ -8,7 +8,7 @@ import { callWords } from "./call/room";
 import { isPlainError } from "./errors";
 import { agreeingTests, channelLikelihood, combinedLikelihood, findResult, isUsable } from "./evidence";
 import { buildReport } from "./report";
-import { ANSWER, LIVE_TIME_BUDGET_MS, STABILITY, TESTS, TIME_BUDGET_MS } from "./thresholds";
+import { ANSWER, LIVE_TIME_BUDGET_MS, LIVE_VOICE_EXTRA_MS, STABILITY, TESTS, TIME_BUDGET_MS } from "./thresholds";
 import { type CheckKind, badResultFinding, consentFinding, consentWhy, failedFinding, timeoutFinding, whyText } from "./words";
 
 /**
@@ -55,7 +55,7 @@ export async function runAgent(input: AgentInput): Promise<Report> {
   const { kind } = input;
   const now = input.now ?? (() => Date.now());
   const started = now();
-  const budgetMs = kind === "live" ? LIVE_TIME_BUDGET_MS : TIME_BUDGET_MS;
+  const budgetMs = kind === "live" ? LIVE_TIME_BUDGET_MS + (voiceWillRun(input) ? LIVE_VOICE_EXTRA_MS : 0) : TIME_BUDGET_MS;
   const steps: Step[] = [];
   const results = (): TestResult[] => steps.map((s) => s.result);
   const record = (step: Step): void => {
@@ -164,6 +164,9 @@ function applies(test: TestId, input: AgentInput, done: readonly TestResult[]): 
 }
 
 const allowed = (test: TestId, input: AgentInput): boolean => TESTS[test].where === "phone" || input.consent;
+
+/** A live check gets the voice test's extra time only when it can run: allowed, and the page gave its runner. */
+const voiceWillRun = (input: AgentInput): boolean => allowed("voice", input) && input.runners.voice !== undefined;
 
 const faceTestHasNoRunner = (input: AgentInput, done: readonly TestResult[]): boolean =>
   applies("face_swap", input, done) &&

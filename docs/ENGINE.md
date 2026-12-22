@@ -577,7 +577,7 @@ export function hangUp(call: Call, ownCamera: MediaStream, video: HTMLVideoEleme
 
 ```ts
 // file: live-join.ts
-// The page the other person opens from the link. It sends their camera and shows only the four instructions.
+// The page the other person opens from the link. It sends their camera and shows only the five instructions.
 // Nothing is tracked on this phone, and no result is shown here.
 import { joinCall, onInstruction, translate, type Call, type CallState, type Lang } from "@dfd/engine";
 
@@ -623,15 +623,16 @@ export function joinAsChecked(o: JoinPageOptions): Call {
 }
 ```
 
-The other person can only ever see these four sentences (`INSTRUCTIONS` in the engine):
+The other person can only ever see these five sentences (`INSTRUCTIONS` in the engine):
 - "Please look straight at the camera."
 - "Please turn your head slowly to one side, then back."
 - "Please pass your hand slowly across your face."
 - "Sorry, we did not see that. Please try once more."
+- "Please count from one to ten out loud." (the voice test, only when the checker ticked it)
 
 `onInstruction` drops everything else. Anyone can open a link, and the person running the "check" could be a scammer. If the page showed free text from the other side, a scammer could put a request for an OTP on the other person's screen, under our name. So never show text that came over the call, except what `onInstruction` gives you.
 
-- The sentences travel in English. Each page translates them for its own screen with `translate(text, lang)`, and all four have Telugu and Hindi entries. Never translate before sending: a translated sentence is not one of the four, so the other page would drop it. `remoteLiveSession` already sends the English.
+- The sentences travel in English. Each page translates them for its own screen with `translate(text, lang)`, and all five have Telugu and Hindi entries. Never translate before sending: a translated sentence is not one of the five, so the other page would drop it. `remoteLiveSession` already sends the English.
 - `check-started` and `check-ended` carry no text. Show your own words for them, in Telugu and Hindi too.
 
 ### The call
@@ -673,9 +674,9 @@ Why a call ends. Each one is a `PlainError` (`callWords` in the engine) with Tel
 
 ### Moves and timing
 
-- The whole live check has 60 seconds (`thresholds.LIVE_TIME_BUDGET_MS`). Photo, voice and video checks have 30 seconds (`thresholds.TIME_BUDGET_MS`).
+- The whole live check has 60 seconds (`thresholds.LIVE_TIME_BUDGET_MS`), 85 when the voice test runs. Photo, voice and video checks have 30 seconds (`thresholds.TIME_BUDGET_MS`).
 - Each move waits up to 10 seconds, asks once more ("Sorry, we did not see that. Please try once more."), waits 10 seconds again, then gives up. A move that was not done counts as "did not follow the instructions". That is a warning, not proof.
-- The look move always comes first, then the head turn, then the hand.
+- The look move always comes first, then the head turn, then the hand. When the checker ticked the voice test, it usually runs right after the look (the agent picks it as the most useful), so the order is look, voice, turn, hand.
 - **If the look move sees no face, the check ends there.** The head turn and the hand are not asked for. The report is Inconclusive with "The person did not follow the instructions. That is a warning, not proof.", and the look step's finding is "No face was seen on the call." The same happens when the look move cannot finish: the other two moves are not asked for, and the reason is "Some tests could not finish, so there is not enough to go on."
 - If a move is still running when the time is up, its step says "This test took too long and was stopped." The move stops then: nothing calls `observe`, `instruct` or `onFrames` after that.
 - `runAgent` returns the report only at the end. To show the likelihood after each move (CLAUDE.md section 4), pass `onStep`, as the example does. The final report is still the answer.
@@ -684,6 +685,18 @@ Why a call ends. Each one is a `PlainError` (`callWords` in the engine) with Tel
 - The hand counts only when it is over the face in at least 2 frames in a row (`thresholds.LIVE.handCoverFrames`), and in at least 2 frames of that pass the face is hidden or jumps (`LIVE.hiddenFrames`, team decision, 22 Dec). Hidden means the face tracker lost it, or the picture in the face box changed from the face just before the hand by `LIVE.hiddenChange` (0.25) or more. That comparison is made only while the head's pose is within `LIVE.poseDegrees` (5) of the face it is compared with; otherwise the frame's `faceChange` is null (unknown, never hidden), so a head tilt is not a hidden face. A hand found by mistake on a still face, or fingers resting on the cheek, does not count. Frames saved with "Save frames" carry `faceChange` as the tracker measured it, so record the live sessions with this version. The hand move ends only when the face has then been seen clear of the hand for 3 frames in a row (`LIVE.handClearFrames`). A face that vanishes under the hand does not end it. Where the face comes back is compared with where it was before the hand, however long it stayed hidden. If it never comes back, the step says "We did not see a hand pass across the face."
 - `remoteLiveSession` reads a picture only once. When the other person's video has shown nothing new since the last look, that moment is skipped. If nothing new comes for 3 seconds (`thresholds.LIVE.stalledMs`), for example because their network stalled or their camera froze, the move fails with "This test could not finish.", and the report says to check the connection. The person is not blamed for a move the video never showed. This uses the video's `getVideoPlaybackQuality()`. In a browser that does not update it, every look is read, as before.
 - A call makes its video smaller or larger as the connection changes. The tracker stores the video's size with each frame, so a face that held still is not counted as jumping when the size changes.
+
+### The voice test in the call (23 Dec)
+
+The checker's browser already receives the other person's sound, so the live check can also run the server's voice test. Rules (decided 23 Dec):
+
+- **Only with the checker's tick** (CLAUDE.md rule 7): a tick box on the checker's page, off by default, "Also test their voice on our server. We record about 8 seconds of the call's sound and the server deletes it after the test." With it, pass `consent: true` and a `voice` runner made with `callVoiceRunner({ call, stream: await call.remoteStream, instruct: session.instruct, baseUrl, consent: true })`. Without it, pass `consent: false` and no voice runner: nothing is recorded or sent, and the report has a skipped voice step, "Skipped. This test sends the call to our server, and you did not allow that." The answer is then exactly what it would be without the voice test (the voice test is an extra in a live check, `TestSpec.extraFor`).
+- **The other person is told before joining**: the join screen says "The person checking you may also send a few seconds of your voice to our server for a voice test. The server deletes it after the test."
+- The voice test runs after the look move (it needs it, like the moves, so with no face the check still ends there). Their screen shows "Please count from one to ten out loud." (one of the five sentences `onInstruction` lets through), and the checker's browser records 8 seconds (`thresholds.LIVE.voiceSeconds`) of their sound with `MediaRecorder` (webm/opus in Chromium), in memory. It is sent once to `POST /check/voice`, then dropped. Nothing about it is logged.
+- Its result is always `source: "sample"`: the voice model was fitted on files, never on call sound. Its `ms` is the whole step, recording included.
+- In a live check a strong voice sign never decides alone: `ANSWER.enoughAlone` covers voice notes and videos only. A live check still needs a second test to agree. Picture and sound are scored separately and the higher one is the likelihood, but a live check is not held at 50% when its sound was not tested.
+- When the voice test runs, the live check gets 25 more seconds (`thresholds.LIVE_VOICE_EXTRA_MS`), so the moves keep their 60.
+- If there is no sound track, the sound stops early, the server cannot be reached or the person leaves, the voice step fails with its plain sentence ("No sound came from the other person to test.", the server's sentences, or the call's own reason) and the moves carry on. A voice test that ran and failed blocks "No sign of manipulation found".
 
 ### Hanging up
 

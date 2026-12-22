@@ -52,11 +52,14 @@ export const reachesManipulatedLimit = (likelihood: number): boolean =>
 /** At or below the no_sign_found limit, allowing for rounding. */
 const withinNoSignLimit = (likelihood: number): boolean => likelihood <= ANSWER.noSignMax + LIMIT_TOLERANCE;
 
-/** A strong sign, at or above the limit, from a test that needs no second test (ANSWER.enoughAlone). */
-const strongAlone = (results: readonly TestResult[]): boolean =>
+/**
+ * A strong sign, at or above the limit, from a test that needs no second test in this kind of check
+ * (ANSWER.enoughAlone). In a live check the voice is not one of them: it still needs a second test to agree.
+ */
+const strongAlone = (results: readonly TestResult[], kind: Kind): boolean =>
   results.some(
     (r) =>
-      ANSWER.enoughAlone.includes(r.id) &&
+      (ANSWER.enoughAlone[r.id]?.includes(kind) ?? false) &&
       r.status === "done" &&
       r.sign === "strong_fake" &&
       r.probability !== null &&
@@ -67,7 +70,7 @@ const strongAlone = (results: readonly TestResult[]): boolean =>
 export function manipulatedCause(results: readonly TestResult[], kind: Kind): "confirmed" | "one_strong_test" | null {
   if (!reachesManipulatedLimit(combinedLikelihood(results, kind))) return null;
   if (agreeingTests(results).length >= ANSWER.agreeingTestsNeeded) return "confirmed";
-  return strongAlone(results) ? "one_strong_test" : null;
+  return strongAlone(results, kind) ? "one_strong_test" : null;
 }
 
 export function decide(input: DecideInput): Decision {
@@ -77,11 +80,16 @@ export function decide(input: DecideInput): Decision {
   const manipulated = manipulatedCause(results, kind);
   if (manipulated) return { answer: "likely_manipulated", likelihood, cause: manipulated };
 
+  // An extra test the user did not allow (the voice test in a live check, TestSpec.extraFor) keeps its skipped step in
+  // the log, but the answer is what it would be without it: the live check works as before when the box is not ticked.
+  const extra = (test: TestId): boolean => TESTS[test].extraFor?.includes(kind) ?? false;
+  const counted = results.filter((r) => !(r.status === "skipped" && extra(r.id)));
+  const refusedCounted = refused.filter((t) => !extra(t));
   const anyEvidence = contributions(results).length > 0;
   const everyTestRan =
-    refused.length === 0 &&
+    refusedCounted.length === 0 &&
     notReached.length === 0 &&
-    results.every((r) => r.status === "done" && r.sign !== "not_useful");
+    counted.every((r) => r.status === "done" && r.sign !== "not_useful");
   // A face needs the server face test: the photo model is not a face-swap detector (CLAUDE.md section 8).
   // Without a finished face test there is no no_sign_found, whether the server was refused or did not run.
   const faceTestMissing =
@@ -102,7 +110,7 @@ export function decide(input: DecideInput): Decision {
     if (results.some((r) => r.id.startsWith("live_") && r.status === "done" && r.sign === "not_useful")) {
       return "instructions_not_followed";
     }
-    if (refused.length > 0 || (faceTestMissing && !consent)) return "needs_consent";
+    if (refusedCounted.length > 0 || (faceTestMissing && !consent)) return "needs_consent";
     if (reachesManipulatedLimit(likelihood)) return "no_second_test";
     // A stopped check did not finish its tests either; "ran out of time" would not be true.
     if (results.some((r) => r.status === "failed") || stopped) return "tests_failed";

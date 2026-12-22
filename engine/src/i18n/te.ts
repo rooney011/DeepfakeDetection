@@ -109,6 +109,8 @@ export const te: Readonly<Record<string, string>> = {
     "ఆ వ్యక్తిని వేరే విధంగా అడిగి తెలుసుకునే వరకు, ఈ కాల్‌లో చెప్పిన దేని మీదా ఏమీ చేయకండి.",
   "Allow the server test, or ask the person to join a live check.":
     "సర్వర్ టెస్ట్‌కు అనుమతి ఇవ్వండి, లేదా ఆ వ్యక్తిని లైవ్ చెక్‌లో చేరమని అడగండి.",
+  "Allow the voice test and run the check again, or check with the person another way.":
+    "వాయిస్ టెస్ట్‌కు అనుమతి ఇచ్చి చెక్ మళ్ళీ చేయండి, లేదా ఆ వ్యక్తిని వేరే విధంగా అడిగి తెలుసుకోండి.",
   "Run the live check again, or contact the person on a number you already know.":
     "లైవ్ చెక్ మళ్ళీ చేయండి, లేదా మీకు ముందే తెలిసిన నంబర్‌లో ఆ వ్యక్తితో మాట్లాడండి.",
   "Ask where it came from, or ask the person to join a live check.":
@@ -165,11 +167,13 @@ export const te: Readonly<Record<string, string>> = {
   "The sign went away after a small change to the photo, so we do not trust it.":
     "ఫోటోలో చిన్న మార్పు చేయగానే ఆ ఆనవాలు పోయింది, అందుకే దాన్ని నమ్మడం లేదు.",
 
-  // words.ts: liveWords. The first four are read by the other person on the call.
+  // words.ts: liveWords. The first five are read by the other person on the call.
   "Please look straight at the camera.": "దయచేసి కెమెరా వైపు నేరుగా చూడండి.",
   "Please turn your head slowly to one side, then back.": "దయచేసి మీ తలని నెమ్మదిగా ఒక పక్కకు తిప్పి, మళ్ళీ ముందుకు తిప్పండి.",
   "Please pass your hand slowly across your face.": "దయచేసి మీ చేతిని ముఖం ముందు నుంచి నెమ్మదిగా అడ్డంగా కదపండి.",
   "Sorry, we did not see that. Please try once more.": "క్షమించండి, మాకు అది కనిపించలేదు. దయచేసి ఇంకోసారి చేయండి.",
+  "Please count from one to ten out loud.": "దయచేసి ఒకటి నుంచి పది వరకు గట్టిగా లెక్కపెట్టండి.",
+  "No sound came from the other person to test.": "టెస్ట్ చేయడానికి అవతలి వ్యక్తి నుంచి ఏ శబ్దమూ రాలేదు.",
   "We learned how this face looks when facing the camera.": "కెమెరా వైపు చూస్తున్నప్పుడు ఈ ముఖం ఎలా ఉంటుందో తెలుసుకున్నాం.",
   "No face was seen on the call.": "కాల్‌లో ఏ ముఖమూ కనిపించలేదు.",
   "The person did not turn their head far enough.": "అవతలి వ్యక్తి తలని సరిపడా తిప్పలేదు.",

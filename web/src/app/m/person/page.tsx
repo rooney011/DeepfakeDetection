@@ -4,7 +4,7 @@ import { MobileShell } from "@/components/MobileShell";
 import { phaseLabel, useCheckerCall } from "@/lib/callChecker";
 import { joinCodeFromLink, joinWords, useJoinedCall } from "@/lib/callJoin";
 import { language } from "@/lib/settings";
-import { ANSWER_LABELS, isSample, translate } from "@dfd/engine";
+import { ANSWER_LABELS, isSample, liveWords, translate } from "@dfd/engine";
 import { useEffect, useState } from "react";
 
 const mobileCard = {
@@ -41,6 +41,19 @@ const videoFill = {
   height: "100%",
   objectFit: "cover" as const,
   borderRadius: "20px",
+};
+
+// The small view of this person's own camera in a corner of the video box, like a video call. Mirrored like a mirror,
+// with the box's thin border.
+const selfView = {
+  position: "absolute" as const,
+  right: "10px",
+  bottom: "10px",
+  width: "25%",
+  height: "auto",
+  borderRadius: "12px",
+  border: "1px solid rgba(255,255,255,.13)",
+  transform: "scaleX(-1)",
 };
 
 // Pavan's two button styles in this screen: "Copy link" and "Share".
@@ -127,6 +140,8 @@ function CheckerScreen({ ready }: { ready: boolean }) {
           <video ref={c.videoRef} autoPlay playsInline muted style={{ ...videoFill, display: c.hasVideo ? "block" : "none" }} />
           <audio ref={c.audioRef} autoPlay />
           <FaceFrame text={faceText} />
+          {/* This checker's own camera, small in the corner. Muted: no echo. */}
+          <video ref={c.selfVideoRef} autoPlay playsInline muted style={{ ...selfView, display: c.hasSelfVideo ? "block" : "none" }} />
         </div>
 
         <div style={{ display: "flex", gap: "12px" }}>
@@ -146,6 +161,17 @@ function CheckerScreen({ ready }: { ready: boolean }) {
             active
           />
         </div>
+
+        {(c.voiceConsent || c.voice.finding !== null) && (
+          // The voice test, only when the checker ticked it: the same step card, in a row of its own.
+          <div style={{ display: "flex", gap: "12px" }}>
+            <StepCard
+              caption={`Voice${c.voice.probability !== null ? ` \u00b7 ${Math.round(c.voice.probability * 100)}%` : ""}${c.voice.sample ? ` \u00b7 ${sample()}` : ""}`}
+              label={c.voice.finding ?? "Count from one to ten"}
+              active={c.running && c.instruction === translate(liveWords.count, language())}
+            />
+          </div>
+        )}
 
         {c.running && (
           // What the other person is being asked now, in this screen's language.
@@ -210,6 +236,30 @@ function CheckerScreen({ ready }: { ready: boolean }) {
           </div>
         )}
 
+        {ready && (
+          // The voice test's consent, off by default (CLAUDE.md rule 7). The tick-box markup of the file check.
+          <div style={mobileCard}>
+            <div style={{ display: "flex", gap: "14px", alignItems: "flex-start", padding: 0, borderBottom: 0 }}>
+              <input
+                id="voice-consent"
+                type="checkbox"
+                checked={c.voiceConsent}
+                disabled={c.running}
+                onChange={(event) => c.setVoiceConsent(event.target.checked)}
+                style={{ width: "20px", height: "20px", margin: "2px 0 0", accentColor: "#FFC21A", flex: "none" }}
+              />
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <label htmlFor="voice-consent" style={{ fontWeight: 500 }}>
+                  Also test their voice on our server.
+                </label>
+                <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
+                  We record about 8 seconds of the call&apos;s sound and the server deletes it after the test.
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
         {infoCard}
       </main>
     </MobileShell>
@@ -217,7 +267,7 @@ function CheckerScreen({ ready }: { ready: boolean }) {
 }
 
 /**
- * The person being checked, who opened the link. They see their own camera and only the four instruction sentences
+ * The person being checked, who opened the link. They see the checker's video, their own camera and only our five instruction sentences
  * (onInstruction drops anything else). No likelihood and no result is ever shown here.
  */
 function JoinScreen({ code }: { code: string }) {
@@ -231,13 +281,16 @@ function JoinScreen({ code }: { code: string }) {
         <Header title="Live check" status={phaseLabel(j.phase, j.running)} />
 
         <div style={videoBox}>
-          {/* This person's own camera, mirrored like a mirror. Muted so they do not hear themselves. */}
+          {/* The checker's video, once it arrives. Muted: their sound plays once, from the audio element. */}
+          <video ref={j.remoteVideoRef} autoPlay playsInline muted style={{ ...videoFill, display: j.hasRemoteVideo ? "block" : "none" }} />
+          {/* This person's own camera, mirrored like a mirror. Muted so they do not hear themselves. Large until the
+              checker's video arrives, then small in the corner. */}
           <video
             ref={j.ownVideoRef}
             autoPlay
             playsInline
             muted
-            style={{ ...videoFill, display: j.hasVideo ? "block" : "none", transform: "scaleX(-1)" }}
+            style={{ ...(j.hasRemoteVideo ? selfView : videoFill), display: j.hasVideo ? "block" : "none", transform: "scaleX(-1)" }}
           />
           <audio ref={j.audioRef} autoPlay />
           <FaceFrame text={faceText} />
@@ -253,8 +306,10 @@ function JoinScreen({ code }: { code: string }) {
           <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
             {j.running ? joinWords.running : j.checkOver ? joinWords.over : joinWords.ready}
           </span>
+          {/* Told before joining, and while on the call: the checker may send a few seconds of this person's voice. */}
+          <span style={{ fontSize: "13px", color: "#c9c9cf" }}>{joinWords.voice}</span>
           {j.running && j.instruction && (
-            // One of the four instruction sentences, in this person's language. Nothing else from the call is shown.
+            // One of our five instruction sentences, in this person's language. Nothing else from the call is shown.
             <span style={{ fontSize: "22px", fontWeight: 500, letterSpacing: "-0.01em" }}>{j.instruction}</span>
           )}
           <div style={{ display: "flex", gap: "10px" }}>

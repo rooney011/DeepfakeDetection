@@ -23,11 +23,14 @@ export {
 export { ANSWER_LABELS, buildReport, isSample, manipulationOf, sha256Hex } from "./report";
 export * as thresholds from "./thresholds";
 export type { CheckKind } from "./words";
+export { liveWords } from "./words";
 export { PhotoModel, type PhotoModelOptions } from "./photo/model";
 export { preparePhoto, type PreparedPhoto } from "./photo/prepare";
 export { photoRunners } from "./photo/runners";
 export { type Box, type Frame, analyzeHand, analyzeLook, analyzeTurn, glitches } from "./live/analyze";
 export { collect, liveRunners, type LiveSession } from "./live/runners";
+export { liveVoiceRunner, type LiveVoiceOptions } from "./live/voice";
+export { callVoiceRunner, recordSound, type CallVoiceOptions, type SoundRecorderParts } from "./call/voice";
 export { LiveTracker, type TrackerOptions } from "./live/tracker";
 export { serverHealth, serverRunners, videoRunners, type ServerHealth, type ServerOptions } from "./remote/client";
 export { translate, translateCaller, translateReport, type Lang } from "./i18n/translate";

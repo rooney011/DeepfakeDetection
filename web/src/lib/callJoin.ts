@@ -1,5 +1,5 @@
 // The side of the person being checked: they open the link (/m/person#join=<code>), allow their camera, and see
-// only the four instruction sentences (docs/ENGINE.md section 5, "The other person's page"). Nothing is tracked on
+// only our five instruction sentences (docs/ENGINE.md section 5, "The other person's page"). Nothing is tracked on
 // this device and no result is ever shown here. onInstruction drops any other text, so whoever runs the "check"
 // cannot put their own words (such as a request for an OTP) on this screen.
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -20,14 +20,18 @@ export function joinCodeFromLink(hash: string): string | null {
 /** Page words for the person being checked. English only for now, like the rest of the screens. */
 export const joinWords = {
   ready: "Your camera and microphone go straight to the person who sent this link. We do not record the call.",
+  /** Told before joining (CLAUDE.md rule 7): the checker may tick the voice test, which sends a few seconds of sound. */
+  voice: "The person checking you may also send a few seconds of your voice to our server for a voice test. The server deletes it after the test.",
   running: "A check is running. Follow the instructions here.",
   over: "The check is over.",
 } as const;
 
 export function useJoinedCall(code: string | null) {
-  /** This person's own camera, muted, so they can see what they send. */
+  /** This person's own camera, muted, so they can see what they send. Large until the checker's video arrives. */
   const ownVideoRef = useRef<HTMLVideoElement>(null);
-  /** The checker's sound. Their video is not shown here: the screen shows this person's own camera. */
+  /** The checker's video, muted: their sound plays once, from audioRef. */
+  const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  /** The checker's sound. */
   const audioRef = useRef<HTMLAudioElement>(null);
   const callRef = useRef<Call | null>(null);
   const cameraRef = useRef<MediaStream | null>(null);
@@ -37,6 +41,8 @@ export function useJoinedCall(code: string | null) {
 
   const [phase, setPhase] = useState<CallPhase>("idle");
   const [hasVideo, setHasVideo] = useState(false);
+  /** The checker's video is playing: it becomes the main picture and this person's camera the small corner view. */
+  const [hasRemoteVideo, setHasRemoteVideo] = useState(false);
   const [running, setRunning] = useState(false);
   const [checkOver, setCheckOver] = useState(false);
   const [instruction, setInstruction] = useState<string | null>(null);
@@ -113,10 +119,18 @@ export function useJoinedCall(code: string | null) {
     });
     call.remoteStream.then(
       (stream) => {
+        if (!mounted.current || callRef.current !== call) return;
         const audio = audioRef.current;
-        if (!mounted.current || callRef.current !== call || !audio) return;
-        audio.srcObject = stream;
-        void audio.play().catch(() => undefined);
+        if (audio) {
+          audio.srcObject = stream;
+          void audio.play().catch(() => undefined);
+        }
+        const remote = remoteVideoRef.current;
+        if (remote && stream.getVideoTracks().length > 0) {
+          remote.srcObject = stream; // muted element: the sound plays from the audio element only
+          void remote.play().catch(() => undefined);
+          setHasRemoteVideo(true);
+        }
       },
       () => undefined, // call.ended says why
     );
@@ -125,12 +139,13 @@ export function useJoinedCall(code: string | null) {
       camera.getTracks().forEach((track) => track.stop()); // the call is over: stop this camera
       if (cameraRef.current === camera) cameraRef.current = null;
       if (!mounted.current || callRef.current !== call) return;
-      for (const element of [ownVideoRef.current, audioRef.current]) {
+      for (const element of [ownVideoRef.current, remoteVideoRef.current, audioRef.current]) {
         if (!element) continue;
         element.pause();
         element.srcObject = null;
       }
       setHasVideo(false);
+      setHasRemoteVideo(false);
       setRunning(false);
       setInstruction(null);
       setPhase("ended");
@@ -150,10 +165,12 @@ export function useJoinedCall(code: string | null) {
 
   return {
     ownVideoRef,
+    remoteVideoRef,
     audioRef,
     phase,
     inCall: phase === "opening" || phase === "waiting" || phase === "connecting" || phase === "connected",
     hasVideo,
+    hasRemoteVideo,
     running,
     checkOver,
     instruction,

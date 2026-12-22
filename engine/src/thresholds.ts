@@ -10,10 +10,12 @@ export const ANSWER = {
   /** ...and at least this many tests showing a fake sign. A photo's stability test holding counts as one. */
   agreeingTestsNeeded: 2,
   /**
-   * Tests whose strong sign is enough on its own, because nothing else can agree with them (team decision, 23 Dec:
-   * the voice test has no second test). Photos keep the stability test, and a live check still needs two moves.
+   * Tests whose strong sign is enough on its own, and the kinds of check where it is, because nothing else can agree
+   * with them there (team decision, 23 Dec: a voice note or a video's sound has no second test). Photos keep the
+   * stability test. A live check is not listed: there the voice is one piece of evidence and still needs a second
+   * test to agree (decided 23 Dec, voice test in the live call), and a live check still needs two moves.
    */
-  enoughAlone: ["voice"] as readonly TestId[],
+  enoughAlone: { voice: ["voice", "video"] } as Readonly<Partial<Record<TestId, readonly Kind[]>>>,
   /** no_sign_found needs every test that applies to have run, and at most this likelihood. */
   noSignMax: 0.1,
 } as const;
@@ -31,6 +33,13 @@ export const START_LIKELIHOOD = 0.5;
 export const TIME_BUDGET_MS = 30_000;
 /** A live check gets longer: each move waits up to 10 seconds and asks once more. */
 export const LIVE_TIME_BUDGET_MS = 60_000;
+/**
+ * Added to a live check's time when the voice test will run (the checker ticked it), so the three moves keep their
+ * 60 seconds: 8 seconds of recording plus the model server. Measured 23 Dec on this laptop: the server took 6.5 to
+ * 6.7 s for an 8-second clip when idle, and 10.7 s while the same laptop also ran both browsers of a live call
+ * (the whole voice step about 19 s). The rest is margin.
+ */
+export const LIVE_VOICE_EXTRA_MS = 25_000;
 
 /** Stability test: if the photo score was above firstAbove and the second score is below secondBelow, ignore the photo sign. */
 export const STABILITY = { firstAbove: 0.8, secondBelow: 0.6 } as const;
@@ -72,6 +81,12 @@ export interface TestSpec {
   channel: Channel;
   /** Applies only when the media has a face. */
   needsFace: boolean;
+  /**
+   * Kinds where this test is an extra: its channel counts toward the likelihood only once it gave a result, and an
+   * unscored channel does not hold the check at 50%. A live check is about the face; its sound is tested only when
+   * the checker allows it.
+   */
+  extraFor?: readonly Kind[];
   /** Runs before anything else. If it says not_useful, the check stops. */
   gate: boolean;
   /** Tests that must run first, when they apply to this kind of check. */
@@ -124,8 +139,10 @@ export const TESTS: Readonly<Record<TestId, TestSpec>> = {
     requires: ["quality"], strength: 0.3, weight: 0.5, seconds: 3,
   },
   voice: {
-    kinds: ["voice", "video"], where: "server", channel: "audio", needsFace: false, gate: false,
-    requires: [], strength: 0.8, weight: 1, seconds: 8,
+    // In a live check it records the other person's sound from the call (live/voice.ts), only after the look:
+    // with no face on the call the check ends there, as for the moves. live_look does not apply to the other kinds.
+    kinds: ["voice", "video", "live"], extraFor: ["live"], where: "server", channel: "audio", needsFace: false, gate: false,
+    requires: ["live_look"], strength: 0.8, weight: 1, seconds: 8,
   },
 };
 
@@ -213,6 +230,8 @@ export const LIVE = {
   restSpreadDegrees: 8,
   /** A received video that shows no new frame for this long stops the move as failed. Starting guess. */
   stalledMs: 3000,
+  /** Seconds of the other person's sound recorded for the voice test. The server needs 2 to 60. */
+  voiceSeconds: 8,
 } as const;
 
 /**

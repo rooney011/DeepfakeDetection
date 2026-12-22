@@ -1,14 +1,18 @@
 // The checker's side of the live check ("Check a person"), shared by /check-person and /m/person.
 // Follows docs/ENGINE.md section 5: a new room per call, the other person's video arrives over WebRTC, and the face
 // and hand tracker watches it on this device only. Nothing goes to the model server except the room's setup
-// messages, so the check runs with consent: false. No frame or image is kept anywhere; only the finished report
-// (answers, likelihoods, step log, no media) is saved with saveReport.
+// messages, unless the checker ticks the voice test: then about 8 seconds of the other person's sound are recorded in
+// memory, sent once to the server's voice test, and dropped (engine/src/call/voice.ts). The check runs with consent
+// only when that box is ticked. No frame, image or sound is kept anywhere; only the finished report (answers,
+// likelihoods, step log, no media) is saved with saveReport.
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   LiveTracker,
+  callVoiceRunner,
   isPlainError,
   joinCall,
   liveRunners,
+  liveWords,
   makeRoomCode,
   remoteLiveSession,
   runAgent,
@@ -39,6 +43,13 @@ const NO_MOVES: Record<ShownMove, MoveView> = {
   live_turn: { finding: null, sample: false },
   live_hand: { finding: null, sample: false },
 };
+
+/** The voice test's card: its finding and its probability, once it has a result. */
+export interface VoiceView extends MoveView {
+  probability: number | null;
+}
+
+const NO_VOICE: VoiceView = { finding: null, sample: false, probability: null };
 
 // Page words for this flow. English only, like the rest of the screens for now: they are not engine sentences,
 // so translate() has no Telugu or Hindi for them.
@@ -86,6 +97,8 @@ export function useCheckerCall() {
   const videoRef = useRef<HTMLVideoElement>(null);
   /** Plays the other person's sound. Separate, so a refused autoplay with sound never stops the video. */
   const audioRef = useRef<HTMLAudioElement>(null);
+  /** This checker's own camera, muted, in the corner of the video box. The tracker never reads it. */
+  const selfVideoRef = useRef<HTMLVideoElement>(null);
   const callRef = useRef<Call | null>(null);
   const cameraRef = useRef<MediaStream | null>(null);
   const checkRef = useRef<AbortController | null>(null);
@@ -96,6 +109,7 @@ export function useCheckerCall() {
   const [code, setCode] = useState("");
   const [phase, setPhase] = useState<CallPhase>("idle");
   const [hasVideo, setHasVideo] = useState(false);
+  const [hasSelfVideo, setHasSelfVideo] = useState(false);
   const [running, setRunning] = useState(false);
   const [instruction, setInstruction] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -103,6 +117,10 @@ export function useCheckerCall() {
   const [likelihoodSample, setLikelihoodSample] = useState(false);
   const [moves, setMoves] = useState<Record<ShownMove, MoveView>>(NO_MOVES);
   const [activeMove, setActiveMove] = useState<ShownMove | null>(null);
+  /** The checker ticked "Also test their voice on our server". Off by default (CLAUDE.md rule 7). */
+  const [voiceConsent, setVoiceConsentState] = useState(false);
+  const voiceConsentRef = useRef(false);
+  const [voice, setVoice] = useState<VoiceView>(NO_VOICE);
   const [result, setResult] = useState<Report | null>(null);
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
 
@@ -121,6 +139,7 @@ export function useCheckerCall() {
       cameraRef.current = null;
       clearMedia(videoRef.current);
       clearMedia(audioRef.current);
+      clearMedia(selfVideoRef.current);
     };
   }, []);
 
@@ -133,6 +152,7 @@ export function useCheckerCall() {
     setLikelihood(null);
     setLikelihoodSample(false);
     setMoves(NO_MOVES);
+    setVoice(NO_VOICE);
     const mine = ++startRef.current;
     setPhase("opening");
     let camera: MediaStream;
@@ -152,6 +172,12 @@ export function useCheckerCall() {
       return;
     }
     cameraRef.current = camera;
+    const self = selfVideoRef.current;
+    if (self) {
+      self.srcObject = camera;
+      void self.play().catch(() => undefined);
+      setHasSelfVideo(true);
+    }
     const call = joinCall({ serverUrl: serverUrl(), code, localStream: camera });
     callRef.current = call;
     setPhase(call.state);
@@ -181,7 +207,9 @@ export function useCheckerCall() {
       if (!mounted.current || callRef.current !== call) return;
       clearMedia(videoRef.current);
       clearMedia(audioRef.current);
+      clearMedia(selfVideoRef.current);
       setHasVideo(false);
+      setHasSelfVideo(false);
       setPhase("ended");
       setProblem(error ? translate(error.message, language()) : null);
       // A call cannot start again, and anyone with the old link could take the second place: new code, new link.
@@ -196,12 +224,15 @@ export function useCheckerCall() {
     const stop = new AbortController();
     checkRef.current = stop;
     const lang = language();
+    // Read once: the box cannot change while the check runs.
+    const voiceOn = voiceConsentRef.current;
     setRunning(true);
     setProblem(null);
     setResult(null);
     setLikelihood(null);
     setLikelihoodSample(false);
     setMoves(NO_MOVES);
+    setVoice(NO_VOICE);
     setActiveMove(null);
     setInstruction(null);
     // The other person left or the call dropped: stop, still give a report. The call's reason goes with the stop, so
@@ -216,6 +247,9 @@ export function useCheckerCall() {
           stop.signal.addEventListener("abort", resolve, { once: true });
         });
       }
+      // The stream that plays in the video box (it has arrived: Start the check shows only then). Its sound is
+      // recorded only for the voice test.
+      const remoteSound = await call.remoteStream;
       tracker = await LiveTracker.create({
         wasmBase: ENGINE_FILES.mediapipeBase,
         faceModelUrl: ENGINE_FILES.faceModelUrl,
@@ -227,27 +261,40 @@ export function useCheckerCall() {
         video,
         // This screen only. The other page gets the English sentence and translates it for its own reader.
         show: (text) => {
-          if (mounted.current) setInstruction(translate(text, lang));
+          if (!mounted.current) return;
+          setInstruction(translate(text, lang));
+          // The card of the move being asked for now. The voice test has its own card and may come between the moves.
+          if (text === liveWords.turn) setActiveMove("live_turn");
+          else if (text === liveWords.hand) setActiveMove("live_hand");
+          else if (text === liveWords.count) setActiveMove(null);
         },
       });
+      // The voice test only with the checker's tick. Without it no runner is given, nothing is recorded or sent, and
+      // the agent records the test as skipped with the consent words.
+      const voiceRunner = voiceOn
+        ? callVoiceRunner({ call, stream: remoteSound, instruct: session.instruct, baseUrl: serverUrl(), consent: true })
+        : undefined;
       session.start();
       let report: Report;
       try {
         report = await runAgent({
           kind: "live",
-          consent: false, // nothing goes to the model server: the video goes straight from browser to browser
+          // The video goes straight from browser to browser. Only the voice test, when ticked, sends sound to the server.
+          consent: voiceOn,
           hasFace: true,
           sha256: null, // no file to hash
-          runners: liveRunners(session), // one liveRunners call per check
+          runners: { ...liveRunners(session), ...(voiceRunner ? { voice: voiceRunner } : {}) }, // one liveRunners call per check
           signal: stop.signal,
           onStep: (step, after) => {
             if (!mounted.current) return;
             const sample = step.result.source === "sample";
             setLikelihood(after);
             if (sample) setLikelihoodSample(true);
-            if (step.test === "live_look") setActiveMove("live_turn");
-            if (step.test === "live_turn") setActiveMove("live_hand");
             if (step.test === "live_hand") setActiveMove(null);
+            // Its card shows only when the test ran. A skipped step (box not ticked) stays in the saved report only.
+            if (step.test === "voice" && step.result.status !== "skipped") {
+              setVoice({ finding: translate(step.result.finding, lang), sample, probability: step.result.probability });
+            }
             if (step.test === "live_turn" || step.test === "live_hand") {
               const test = step.test;
               setMoves((prev) => ({ ...prev, [test]: { finding: translate(step.result.finding, lang), sample } }));
@@ -274,6 +321,12 @@ export function useCheckerCall() {
   }, []);
 
   const stopCheck = useCallback(() => checkRef.current?.abort(), []);
+
+  const setVoiceConsent = useCallback((on: boolean) => {
+    if (checkRef.current) return; // fixed while a check runs
+    voiceConsentRef.current = on;
+    setVoiceConsentState(on);
+  }, []);
 
   const hangUp = useCallback(() => {
     startRef.current++; // a camera still opening is turned off as soon as it opens
@@ -315,6 +368,8 @@ export function useCheckerCall() {
   return {
     videoRef,
     audioRef,
+    selfVideoRef,
+    hasSelfVideo,
     link,
     phase,
     /** A call is open or opening: Hang up applies. */
@@ -327,6 +382,9 @@ export function useCheckerCall() {
     likelihoodSample,
     moves,
     activeMove,
+    voiceConsent,
+    setVoiceConsent,
+    voice,
     result,
     copied,
     startCall,

@@ -3,7 +3,7 @@
 import { WebsiteShell } from "@/components/WebsiteShell";
 import { phaseLabel, useCheckerCall } from "@/lib/callChecker";
 import { language } from "@/lib/settings";
-import { ANSWER_LABELS, isSample, translate } from "@dfd/engine";
+import { ANSWER_LABELS, isSample, liveWords, translate } from "@dfd/engine";
 
 const glassCard = {
   borderRadius: "16px",
@@ -115,6 +115,25 @@ export default function CheckPersonPage() {
               }}
             />
             <audio ref={c.audioRef} autoPlay />
+            {/* This checker's own camera, small in the corner, mirrored. Muted: no echo. The tracker never reads it. */}
+            <video
+              ref={c.selfVideoRef}
+              autoPlay
+              playsInline
+              muted
+              style={{
+                display: c.hasSelfVideo ? "block" : "none",
+                position: "absolute",
+                right: "14px",
+                bottom: "14px",
+                width: "25%",
+                height: "auto",
+                borderRadius: "12px",
+                border: "1px solid rgba(255,255,255,.12)",
+                transform: "scaleX(-1)",
+                zIndex: 1,
+              }}
+            />
             <div style={{ position: "relative", width: "38%", aspectRatio: "3 / 4", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
               <span aria-hidden="true" style={{ position: "absolute", top: 0, left: 0, width: "34px", height: "34px", borderTop: "1.5px solid #ffffff", borderLeft: "1.5px solid #ffffff" }} />
               <span aria-hidden="true" style={{ position: "absolute", top: 0, right: 0, width: "34px", height: "34px", borderTop: "1.5px solid #ffffff", borderRight: "1.5px solid #ffffff" }} />
@@ -137,6 +156,13 @@ export default function CheckPersonPage() {
               <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Step 2{c.moves.live_hand.sample ? ` \u00b7 ${sample()}` : ""}</span>
               <span style={{ fontWeight: 500 }}>{c.moves.live_hand.finding ?? "Pass a hand across your face"}</span>
             </div>
+            {(c.voiceConsent || c.voice.finding !== null) && (
+              // The voice test, only when the checker ticked it: the same step card.
+              <div className="s" style={{ flex: "1 1 170px", display: "flex", flexDirection: "column", gap: "8px", borderTop: `3px solid ${c.running && c.instruction === translate(liveWords.count, language()) ? "#ffffff" : "#6f6f78"}`, paddingTop: "12px" }}>
+                <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Voice{c.voice.probability !== null ? ` \u00b7 ${Math.round(c.voice.probability * 100)}%` : ""}{c.voice.sample ? ` \u00b7 ${sample()}` : ""}</span>
+                <span style={{ fontWeight: 500 }}>{c.voice.finding ?? "Count from one to ten out loud"}</span>
+              </div>
+            )}
             <div className="s" style={{ flex: "1 1 170px", display: "flex", flexDirection: "column", gap: "8px", borderTop: "3px solid #ffffff", paddingTop: "12px" }}>
               <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Likelihood after each step{c.likelihoodSample ? ` \u00b7 ${sample()}` : ""}</span>
               <span style={{ fontWeight: 500 }}>{c.likelihood === null ? "No result yet" : `${Math.round(c.likelihood * 100)}%`}</span>
@@ -201,6 +227,27 @@ export default function CheckPersonPage() {
                   Hang up
                 </button>
               )}
+            </div>
+          </div>
+          <div className="g" style={glassCard}>
+            {/* The voice test's consent, off by default (CLAUDE.md rule 7). The tick-box markup of the file check. */}
+            <div style={{ display: "flex", gap: "14px", alignItems: "flex-start", padding: 0, borderBottom: 0 }}>
+              <input
+                id="voice-consent"
+                type="checkbox"
+                checked={c.voiceConsent}
+                disabled={c.running}
+                onChange={(event) => c.setVoiceConsent(event.target.checked)}
+                style={{ width: "20px", height: "20px", margin: "2px 0 0", accentColor: "#FFC21A", flex: "none" }}
+              />
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <label htmlFor="voice-consent" style={{ fontWeight: 500 }}>
+                  Also test their voice on our server.
+                </label>
+                <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
+                  We record about 8 seconds of the call&apos;s sound and the server deletes it after the test.
+                </span>
+              </div>
             </div>
           </div>
           <div className="g" style={glassCard}>

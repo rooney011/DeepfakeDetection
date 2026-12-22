@@ -291,7 +291,7 @@ describe("live runners", () => {
     await vi.advanceTimersByTimeAsync(LIVE_TIME_BUDGET_MS + 1_000);
     const report = await running;
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(report.steps.map((s) => s.test)).toEqual(["live_look"]);
+    expect(report.steps.map((s) => s.test)).toEqual(["live_look", "voice"]); // voice: skipped, not allowed
     expect(report.answer).toBe("inconclusive");
     expect(c.said).not.toContain(liveWords.turn);
     expect(c.said).not.toContain(liveWords.hand);
@@ -313,6 +313,7 @@ describe("live runners", () => {
         "live_look:done:none",
         "live_turn:done:none",
         "live_hand:done:not_useful",
+        "voice:skipped:not_useful",
       ]);
       expect(report.steps[2]?.result.finding).toBe(liveWords.noHand);
       expect(report.answer).toBe("inconclusive");

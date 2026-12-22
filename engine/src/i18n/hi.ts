@@ -112,6 +112,8 @@ export const hi: Readonly<Record<string, string>> = {
     "जब तक उस इंसान से किसी और तरीके से पूछ न लें, तब तक इस कॉल में कही गई किसी बात पर कुछ न करें।",
   "Allow the server test, or ask the person to join a live check.":
     "सर्वर टेस्ट की इजाज़त दें, या उस इंसान से लाइव चेक में आने को कहें।",
+  "Allow the voice test and run the check again, or check with the person another way.":
+    "वॉइस टेस्ट की इजाज़त देकर चेक फिर से करें, या उस इंसान से किसी और तरीके से पूछ लें।",
   "Run the live check again, or contact the person on a number you already know.":
     "लाइव चेक फिर से करें, या उनसे ऐसे नंबर पर बात करें जो आपके पास पहले से है।",
   "Ask where it came from, or ask the person to join a live check.":
@@ -167,11 +169,13 @@ export const hi: Readonly<Record<string, string>> = {
   "The sign went away after a small change to the photo, so we do not trust it.":
     "फ़ोटो में छोटा सा बदलाव करते ही निशान गायब हो गया, इसलिए हम उस पर भरोसा नहीं कर रहे।",
 
-  // words.ts: liveWords. The first four are read by the other person on the call.
+  // words.ts: liveWords. The first five are read by the other person on the call.
   "Please look straight at the camera.": "ज़रा सीधे कैमरे की तरफ़ देखिए।",
   "Please turn your head slowly to one side, then back.": "ज़रा अपना सिर धीरे-धीरे एक तरफ़ घुमाइए, फिर वापस सामने लाइए।",
   "Please pass your hand slowly across your face.": "ज़रा अपना हाथ धीरे-धीरे अपने चेहरे के आगे से गुज़ारिए।",
   "Sorry, we did not see that. Please try once more.": "माफ़ कीजिए, हमें वो दिखा नहीं। ज़रा एक बार और कीजिए।",
+  "Please count from one to ten out loud.": "ज़रा एक से दस तक ज़ोर से गिनिए।",
+  "No sound came from the other person to test.": "टेस्ट करने के लिए सामने वाले की तरफ़ से कोई आवाज़ नहीं आई।",
   "We learned how this face looks when facing the camera.": "कैमरे की तरफ़ देखते समय यह चेहरा कैसा दिखता है, यह हमने समझ लिया।",
   "No face was seen on the call.": "कॉल पर कोई चेहरा नहीं दिखा।",
   "The person did not turn their head far enough.": "सामने वाले ने सिर पूरा नहीं घुमाया।",

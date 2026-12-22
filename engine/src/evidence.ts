@@ -66,10 +66,16 @@ export function channelLikelihood(results: readonly TestResult[], channel: Chann
   return sigmoid(sum);
 }
 
-/** The channels a kind of check covers: those of every test that applies to it. A video has picture and sound. */
+/**
+ * The channels a kind of check covers: those of every test that applies to it. A video has picture and sound.
+ * A test that is only an extra for this kind (TestSpec.extraFor, the voice test in a live check) adds no channel
+ * here: its channel counts once it gave a result.
+ */
 export function channelsFor(kind: Kind): Channel[] {
   const channels = new Set<Channel>();
-  for (const spec of Object.values(TESTS)) if (spec.kinds.includes(kind)) channels.add(spec.channel);
+  for (const spec of Object.values(TESTS)) {
+    if (spec.kinds.includes(kind) && !(spec.extraFor?.includes(kind) ?? false)) channels.add(spec.channel);
+  }
   return [...channels];
 }
 

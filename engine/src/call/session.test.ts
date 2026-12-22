@@ -96,7 +96,7 @@ describe("the live check over a call", () => {
     checker.send({ type: "something-else" });
     await settle();
     expect(got).toEqual([]);
-    expect([...INSTRUCTIONS]).toEqual([liveWords.look, liveWords.turn, liveWords.hand, liveWords.again]);
+    expect([...INSTRUCTIONS]).toEqual([liveWords.look, liveWords.turn, liveWords.hand, liveWords.again, liveWords.count]);
     checker.close();
     checked.close();
   });
@@ -190,7 +190,7 @@ describe("the live check over a call", () => {
     const running = runAgent({ kind: "live", consent: false, hasFace: true, sha256: null, runners: liveRunners(session) });
     await vi.advanceTimersByTimeAsync(LIVE_TIME_BUDGET_MS + 1_000);
     const report = await running;
-    expect(report.steps.map((s) => `${s.test}:${s.result.status}`)).toEqual(["live_look:done", "live_turn:failed", "live_hand:failed"]);
+    expect(report.steps.map((s) => `${s.test}:${s.result.status}`)).toEqual(["live_look:done", "live_turn:failed", "live_hand:failed", "voice:skipped"]);
     expect(report.steps[1]?.result.finding).toBe(failedFinding);
     expect(report.answer).toBe("inconclusive");
     expect(report.reason).toBe("Some tests could not finish, so there is not enough to go on.");

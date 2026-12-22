@@ -17,7 +17,13 @@ export type CheckMessage = { type: "check-started" } | { type: "instruct"; text:
  * the other side: otherwise a scammer running the "check" could put their own words, such as a request for an OTP,
  * on the screen of the person they call, under our name.
  */
-export const INSTRUCTIONS: ReadonlySet<string> = new Set([liveWords.look, liveWords.turn, liveWords.hand, liveWords.again]);
+export const INSTRUCTIONS: ReadonlySet<string> = new Set([
+  liveWords.look,
+  liveWords.turn,
+  liveWords.hand,
+  liveWords.again,
+  liveWords.count, // the voice test, only when the checker ticked it
+]);
 
 /** The part of LiveTracker this needs. */
 export interface FrameSource {

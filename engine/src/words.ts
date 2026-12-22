@@ -97,7 +97,9 @@ export function nextStepText(cause: Cause, kind: CheckKind): string {
     case "instructions_not_followed":
       return "Do not act on anything from this call until you can check with the person another way.";
     case "needs_consent":
-      return "Allow the server test, or ask the person to join a live check.";
+      return kind === "live"
+        ? "Allow the voice test and run the check again, or check with the person another way."
+        : "Allow the server test, or ask the person to join a live check.";
     case "no_second_test":
       return kind === "live"
         ? "Run the live check again, or contact the person on a number you already know."
@@ -156,6 +158,9 @@ export const liveWords = {
   turn: "Please turn your head slowly to one side, then back.",
   hand: "Please pass your hand slowly across your face.",
   again: "Sorry, we did not see that. Please try once more.",
+  /** The voice test in the live call: the other person speaks while about 8 seconds of the call's sound is recorded. */
+  count: "Please count from one to ten out loud.",
+  noSound: "No sound came from the other person to test.",
   lookDone: "We learned how this face looks when facing the camera.",
   noFace: "No face was seen on the call.",
   didNotTurn: "The person did not turn their head far enough.",

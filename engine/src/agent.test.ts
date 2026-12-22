@@ -259,7 +259,7 @@ describe("agent on other kinds of check", () => {
         },
       }),
     );
-    expect(report.steps.map((s) => `${s.test}:${s.result.status}`)).toEqual(["live_look:failed"]);
+    expect(report.steps.map((s) => `${s.test}:${s.result.status}`)).toEqual(["live_look:failed", "voice:skipped"]);
     expect(turn).not.toHaveBeenCalled();
     expect(report.answer).toBe("inconclusive");
   });
@@ -466,7 +466,7 @@ describe("agent can be stopped", () => {
     );
     expect(seen?.aborted).toBe(true);
     expect(hand).not.toHaveBeenCalled();
-    expect(report.steps.map((s) => `${s.test}:${s.result.status}`)).toEqual(["live_look:done", "live_turn:failed"]);
+    expect(report.steps.map((s) => `${s.test}:${s.result.status}`)).toEqual(["live_look:done", "live_turn:failed", "voice:skipped"]);
     expect(report.steps[1]?.result.finding).toBe(failedFinding);
     expect(report.answer).toBe("inconclusive");
     expect(report.reason).toBe("Some tests could not finish, so there is not enough to go on.");
@@ -546,7 +546,7 @@ describe("agent can be stopped", () => {
     const early = new AbortController();
     early.abort(new PlainError(left));
     const before = await runAgent(input({ kind: "live", signal: early.signal, runners: { live_look: runner(result("live_look", 0.1)) } }));
-    expect(before.steps).toEqual([]);
+    expect(before.steps.map((s) => `${s.test}:${s.result.status}`)).toEqual(["voice:skipped"]); // the voice test, not allowed: a skipped step (it is an extra in a live check)
     expect([before.answer, before.reason]).toEqual(["inconclusive", warning]);
   });
 
@@ -570,7 +570,7 @@ describe("agent can be stopped", () => {
     const look = runner(result("live_look", 0.1));
     const report = await runAgent(input({ kind: "live", signal: hangUp.signal, runners: { live_look: look } }));
     expect(look).not.toHaveBeenCalled();
-    expect(report.steps).toEqual([]);
+    expect(report.steps.map((s) => `${s.test}:${s.result.status}`)).toEqual(["voice:skipped"]); // the voice test, not allowed: a skipped step (it is an extra in a live check)
     expect(report.answer).toBe("inconclusive");
     expect(report.reason).not.toMatch(/ran out of time/);
   });
@@ -655,5 +655,65 @@ describe("agent progress", () => {
     } finally {
       process.off("unhandledRejection", unhandled);
     }
+  });
+});
+
+describe("the voice test in a live check (decided 23 Dec)", () => {
+  const liveRunners = (clock: Clock) => ({
+    live_look: runner(result("live_look", 0.05), clock, 3_000),
+    live_turn: runner(result("live_turn", 0.05), clock, 20_000),
+    live_hand: runner(result("live_hand", 0.05), clock, 20_000),
+  });
+
+  it("without the checker's tick, never calls the voice runner and skips it with the consent words", async () => {
+    const clock = makeClock();
+    const voice = runner(result("voice", 0.9));
+    const report = await runAgent(input({ kind: "live", hasFace: true, sha256: null, now: clock.now, runners: { ...liveRunners(clock), voice } }));
+    expect(voice).not.toHaveBeenCalled();
+    const step = report.steps.find((s) => s.test === "voice");
+    expect(step?.result.status).toBe("skipped");
+    expect(step?.result.finding).toBe("Skipped. This test sends the call to our server, and you did not allow that.");
+    expect(report.answer).toBe("no_sign_found"); // the live check's answer is as before
+  });
+
+  it("with the tick, runs the voice test after the look, and the whole check fits the longer time", async () => {
+    const clock = makeClock();
+    const voice = runner(result("voice", 0.1), clock, 19_000);
+    const report = await runAgent(
+      input({ kind: "live", consent: true, hasFace: true, sha256: null, now: clock.now, runners: { ...liveRunners(clock), voice } }),
+    );
+    expect(voice).toHaveBeenCalledTimes(1);
+    // 3 + 19 + 20 + 20 = 62 s: more than a live check without the voice test gets, within its extra time
+    expect(report.steps.map((s) => `${s.test}:${s.result.status}`)).toEqual([
+      "live_look:done", "voice:done", "live_turn:done", "live_hand:done",
+    ]);
+  });
+
+  it("gives the moves their full 60 seconds as well when the voice test runs", async () => {
+    const clock = makeClock();
+    const slow = {
+      live_look: runner(result("live_look", 0.05), clock, 20_000),
+      live_turn: runner(result("live_turn", 0.05), clock, 20_000),
+      live_hand: runner(result("live_hand", 0.05), clock, 20_000),
+    };
+    // A voice step of 19 s, as measured on this laptop during a two-browser call, leaves the moves their 60 s.
+    const voice = runner(result("voice", 0.1), clock, 19_000);
+    const report = await runAgent(input({ kind: "live", consent: true, hasFace: true, sha256: null, now: clock.now, runners: { ...slow, voice } }));
+    expect(testsRun(report.steps)).toEqual(["live_look", "voice", "live_turn", "live_hand"]);
+  });
+
+  it("a failed voice test does not stop the moves", async () => {
+    const clock = makeClock();
+    const voice = vi.fn(async () => {
+      throw new PlainError("Could not reach the model server. Check the connection and the server address.");
+    });
+    const report = await runAgent(
+      input({ kind: "live", consent: true, hasFace: true, sha256: null, now: clock.now, runners: { ...liveRunners(clock), voice } }),
+    );
+    expect(report.steps.map((s) => `${s.test}:${s.result.status}`)).toEqual([
+      "live_look:done", "voice:failed", "live_turn:done", "live_hand:done",
+    ]);
+    expect(report.steps[1]?.result.finding).toBe("Could not reach the model server. Check the connection and the server address.");
+    expect(report.answer).toBe("inconclusive");
   });
 });

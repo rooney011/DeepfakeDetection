@@ -139,3 +139,16 @@ describe("channels of each kind of check", () => {
     expect(combinedLikelihood([result("face_swap", 0.05), result("voice", 0.97)], "video")).toBeCloseTo(0.97, 10);
   });
 });
+
+describe("the live check's sound is an extra (voice test in the live call, 23 Dec)", () => {
+  const moves = [result("live_look", 0.05), result("live_turn", 0.05), result("live_hand", 0.05)];
+
+  it("does not hold a live check at 50% when the voice test did not run", () => {
+    expect(combinedLikelihood(moves, "live")).toBeLessThan(0.1);
+  });
+
+  it("counts the sound once the voice test gave a result: the higher channel wins", () => {
+    expect(combinedLikelihood([...moves, result("voice", 0.8)], "live")).toBeCloseTo(0.8, 5);
+    expect(combinedLikelihood([...moves, result("voice", 0.02)], "live")).toBeLessThan(0.1);
+  });
+});
