@@ -25,7 +25,7 @@ Everything a new Claude Code session needs to know about this project. `BUILD.md
 | Face-swap model | Run once on 32 sample faces, not tuned, not trustworthy yet |
 | Agent, evidence engine, caller rules, report in English | Ready and tested: `engine/`. Its limits are starting guesses, not yet fitted on our recordings |
 | Photo test in the browser | Works in desktop Chromium: preparation matches Python exactly, scores differ by up to 0.09 because the int8 model behaves differently on each runtime. Not yet tried on a phone |
-| Model server | Endpoints, consent refusal, upload limit, temp clean-up and call room built and tested with stand-in models. Not yet run on the real weights. Voice probability uses a placeholder mapping until fitted on our recordings |
+| Model server | Built and running on the real weights. Voice: 3 of 4 example AI clips caught, 0 of 2 real clips flagged (the model's own training data, so an easy test), 6 to 8 s per clip on this laptop. Face: finds small faces too, about 2 s per photo, capped at a weak sign until tuned. Voice probability uses a placeholder mapping until fitted on our recordings |
 | Live check, Telugu and Hindi report text | Not started |
 | Website and app screens | Pavan: designs in progress |
 | Server, Android pop-up | Not started |

@@ -19,6 +19,8 @@ FACE_MAX_PROBABILITY = 0.75
 FACE_WEAK_FROM = 0.6
 FACE_SIZE = 256
 FACE_MARGIN = 1.3
+# Tile grids to search when no face is found in the whole photo: 2x2, then 4x4, each overlapping by half.
+FACE_SEARCH_LEVELS = (2, 4)
 
 
 def _logit(p: float) -> float:

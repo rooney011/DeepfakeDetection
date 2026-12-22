@@ -67,6 +67,33 @@ class VoiceModel:
             return float(result["p_fake"]), float(result["seconds"])
 
 
+def find_faces(rgb: np.ndarray, detect, levels=t.FACE_SEARCH_LEVELS) -> list[np.ndarray]:
+    """Faces in the whole image, or, if none, in overlapping tiles: MediaPipe only finds faces that fill
+    a good part of what it sees, so a small face in a big photo needs a closer look.
+
+    detect(rgb) returns five-point landmarks for each face in that image. Tiles overlap by half,
+    and a face found in two tiles is kept once.
+    """
+    faces = detect(rgb)
+    if faces:
+        return faces
+    h, w = rgb.shape[:2]
+    for n in levels:
+        tile_w, tile_h = 2 * w // (n + 1), 2 * h // (n + 1)
+        found: list[np.ndarray] = []
+        for i in range(n):
+            for j in range(n):
+                x0, y0 = i * w // (n + 1), j * h // (n + 1)
+                for face in detect(np.ascontiguousarray(rgb[y0 : y0 + tile_h, x0 : x0 + tile_w])):
+                    face = face + np.array([x0, y0], dtype=np.float32)
+                    eyes = np.linalg.norm(face[1] - face[0])
+                    if all(np.linalg.norm(face[2] - other[2]) > eyes for other in found):
+                        found.append(face)
+        if found:
+            return found
+    return []
+
+
 # Reference points for the 5 landmarks (eyes, nose tip, mouth corners), from GenD's detector.py (MIT licence).
 _DST = np.array([[0.34, 0.46], [0.66, 0.46], [0.5, 0.64], [0.37, 0.82], [0.63, 0.82]], dtype=np.float32)
 
@@ -112,6 +139,9 @@ class FaceModel:
         self.landmarker = vision.FaceLandmarker.create_from_options(options)
 
     def landmarks(self, rgb: np.ndarray) -> list[np.ndarray]:
+        return find_faces(rgb, self._detect)
+
+    def _detect(self, rgb: np.ndarray) -> list[np.ndarray]:
         """Five points per face, in GenD's order: eyes, nose tip, mouth corners, each pair left to right in the image."""
         h, w = rgb.shape[:2]
         found = self.landmarker.detect(self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb)))
