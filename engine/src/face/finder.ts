@@ -3,11 +3,8 @@
 
 import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 import type { Box } from "../live/analyze";
+import { FACE_SEARCH } from "../thresholds";
 import { type Region, boxFromPoints, searchFaces, searchScale } from "./search";
-
-// Moves to thresholds.ts later.
-/** Faces MediaPipe reports per image or tile, as on the server (num_faces=4). */
-export const MAX_FACES_PER_LOOK = 4;
 
 export interface FaceFinderOptions {
   /** Where the page serves @mediapipe/tasks-vision/wasm. A trailing "/" is removed, because MediaPipe adds its own. */
@@ -44,7 +41,7 @@ export class FaceFinder {
         FaceLandmarker.createFromOptions(fileset, {
           baseOptions: { modelAssetPath: options.modelUrl, delegate },
           runningMode: "IMAGE",
-          numFaces: MAX_FACES_PER_LOOK,
+          numFaces: FACE_SEARCH.maxFacesPerLook,
         });
       if (options.delegate) return new FaceFinder(await make(options.delegate), options.delegate);
       try {

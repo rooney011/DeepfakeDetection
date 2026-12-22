@@ -2,20 +2,23 @@
 
 For Pavan. It shows how the Next.js pages call the engine: what to call, what comes back, and the rules every page must follow. There is no design advice here, because how things look is up to you (CLAUDE.md section 12).
 
-The engine is plain TypeScript in `engine/` and runs in the browser. The shared types live in `contract/`. Two working pages already call the engine: `dev/photo.ts` and `dev/live.ts`.
+The engine is plain TypeScript in `engine/` and runs in the browser. The shared types live in `contract/`. Four plain dev pages already call the engine, and you can copy from them: `dev/photo.ts` (photo test), `dev/live.ts` (live check on this laptop's camera), `dev/call.ts` (live check over a call between two devices) and `dev/face.ts` (face finder and `checkPhoto`). They are for testing only, never part of the product.
 
-Every TypeScript example below was type-checked against the engine on the evening of 22 December 2026, after the fix batch. None of them has run inside Next.js yet (section 9).
+Every TypeScript example below was type-checked against the engine late on 22 December 2026, after the live call and the face finder were added. None of them has run inside Next.js yet (section 9).
 
 ## What the engine gives you
 
 | Call | What it does | Where it runs |
 |---|---|---|
 | `PhotoModel.load` | Loads the photo model once, in a Web Worker | Browser. Needs the network the first time only |
-| `preparePhoto` | Turns a photo file into the model's input | Browser |
-| `photoRunners` | The quality, photo and stability tests | Browser |
+| `FaceFinder` | Finds faces in a photo, so the engine knows whether the face-swap test applies. The photo is never sent | Browser. Needs the network the first time only |
+| `checkPhoto` | The whole photo check in one call: hash, preparation, face search, tests, report | Browser, plus the model server only with a face and consent |
+| `preparePhoto`, `photoRunners` | The pieces `checkPhoto` uses: the model's input, and the quality, photo and stability tests | Browser |
 | `serverRunners`, `videoRunners` | The face-swap and voice tests | Model server, only with consent |
 | `serverHealth` | Tells you if the server is up and which models are loaded | Network |
-| `LiveTracker`, `liveRunners` | The three live-check moves | Browser |
+| `makeRoomCode`, `joinCall` | A two-person video call between two browsers, set up through the model server's room | Browser. The video goes straight from phone to phone |
+| `remoteLiveSession`, `onInstruction` | Runs the live check over that call, and shows its instructions on the other phone | Browser |
+| `LiveTracker`, `liveRunners` | Face and hand tracking, and the three live-check moves | Browser |
 | `runAgent` | Picks tests, runs them and returns a `Report`. Can be stopped, and tells you about each step | Browser |
 | `checkCaller`, `isBankNumber` | The caller rules, which return a `CallerResult`, and the 1600 number rule on its own | Anywhere (pure) |
 | `sha256Hex` | SHA-256 of the original file | Anywhere |
@@ -23,7 +26,7 @@ Every TypeScript example below was type-checked against the engine on the evenin
 | `PlainError`, `isPlainError` | An error whose message is a plain sentence a person may read | Anywhere |
 | `translate`, `translateReport`, `translateCaller` | Telugu and Hindi words (draft) | Anywhere (pure) |
 
-`@dfd/engine` also exports every type from `contract/` (`Report`, `Step`, `TestResult`, `Answer`, `CallerInput`, `CallerResult` and the rest). Pages do not need its lower-level pieces: `decide` (its input has an optional `stopped`), `combinedLikelihood(results, kind?)`, `channelsFor(kind)`, `thresholds` and the live fitting tools.
+`@dfd/engine` also exports every type from `contract/` (`Report`, `Step`, `TestResult`, `Answer`, `CallerInput`, `CallerResult` and the rest). Pages do not need its lower-level pieces: `decide` (its input has an optional `stopped`), `combinedLikelihood(results, kind?)`, `channelsFor(kind)`, `thresholds`, `roomUrl` and the live fitting tools.
 
 ### Stopping, progress and errors
 
@@ -80,7 +83,7 @@ In the real file you can add `import type { NextConfig } from "next"` and give `
 
 If `npm install` fails with permission or symlink errors, the drive is NTFS. Move the code to `~/DeepfakeDetection` (CLAUDE.md section 13).
 
-Import the engine only in client components (`"use client"`). Call it from event handlers or effects, never during rendering. `PhotoModel.load`, `preparePhoto` and `LiveTracker` need a browser.
+Import the engine only in client components (`"use client"`). Call it from event handlers or effects, never during rendering. `PhotoModel.load`, `FaceFinder`, `checkPhoto`, `preparePhoto`, `joinCall` and `LiveTracker` need a browser.
 
 ## 2. Files the site must serve
 
@@ -88,15 +91,16 @@ Import the engine only in client components (`"use client"`). Call it from event
 |---|---|---|---|---|
 | `photo_model_int8.onnx` (24 MB) | `models/` on Charan's laptop. It is not in git | `/models/photo_model_int8.onnx` | Photo check | Yes |
 | `ort-wasm-simd-threaded.jsep.mjs` and `ort-wasm-simd-threaded.jsep.wasm` (30 MB) | `node_modules/onnxruntime-web/dist/` | `/ort/` | Photo check | Yes, both |
-| `vision_wasm_internal.js` and `vision_wasm_internal.wasm` | `node_modules/@mediapipe/tasks-vision/wasm/` | `/mediapipe/` | Live check | Yes, both |
-| `face_landmarker.task` (3.6 MB) and `hand_landmarker.task` (7.8 MB) | Google's MediaPipe model store (commands below) | `/live-models/` | Live check | Yes, both |
+| `vision_wasm_internal.js` and `vision_wasm_internal.wasm` | `node_modules/@mediapipe/tasks-vision/wasm/` | `/mediapipe/` | Live check, and the face finder in the photo check | Yes, both |
+| `face_landmarker.task` (3.6 MB) | Google's MediaPipe model store (commands below) | `/live-models/` | Live check, and the face finder in the photo check | Yes |
+| `hand_landmarker.task` (7.8 MB) | Google's MediaPipe model store (commands below) | `/live-models/` | Live check | Yes |
 
 Next.js serves everything in `web/public/` from `/`, so `web/public/models/photo_model_int8.onnx` is served at `/models/photo_model_int8.onnx`. You can pick other addresses, as long as you pass the same ones to the engine. The addresses above are the ones the dev server uses.
 
 Why exactly these files:
 - The photo worker imports `onnxruntime-web`. Its default build loads only the `jsep` pair, from the folder you pass as `wasmPaths`. The other files in `dist/` are not used. Copy the pair from the installed package every time, so it always matches the code (version 1.31.1 today).
-- `LiveTracker` asks MediaPipe for `vision_wasm_internal.js` and `.wasm` in the folder you pass as `wasmBase`. `/mediapipe` and `/mediapipe/` both work: the engine removes a `/` at the end, because MediaPipe adds its own.
-- `LiveTracker.create` loads both `.task` files at the start, before the hand move.
+- `LiveTracker` and `FaceFinder` ask MediaPipe for `vision_wasm_internal.js` and `.wasm` in the folder you pass as `wasmBase`. `/mediapipe` and `/mediapipe/` both work: the engine removes a `/` at the end, because MediaPipe adds its own.
+- `LiveTracker.create` loads both `.task` files at the start, before the hand move. `FaceFinder.create` loads only `face_landmarker.task`.
 
 From `web/`:
 
@@ -143,31 +147,26 @@ Cross-Origin-Embedder-Policy: require-corp
 
 ### Offline
 
-To run a photo check in airplane mode, the phone must already have the pages and their scripts (the worker's script too), the two `/ort/` files, and the model. The worker caches the model itself: offline, its check for a newer copy fails, at once or after 5 seconds on a bad connection, and it uses the saved copy. Caching the rest is your PWA's job. If you precache with Workbox, or a tool built on it, raise its file size limit: by default Workbox skips files over 2 MB, and the `.wasm` file is 30 MB.
+To run a photo check in airplane mode, the phone must already have the pages and their scripts (the worker's script too), the two `/ort/` files, the model, the two `/mediapipe/` files and `face_landmarker.task`. The worker caches the model itself: offline, its check for a newer copy fails, at once or after 5 seconds on a bad connection, and it uses the saved copy. Caching the rest is your PWA's job. If the face finder's files are missing offline, the check still runs, but it acts as if the photo shows a face, so it cannot answer "No sign of manipulation found" (section 3). If you precache with Workbox, or a tool built on it, raise its file size limit: by default Workbox skips files over 2 MB, and the `.wasm` file is 30 MB.
 
 ## 3. Photo check
 
+Use the engine's `checkPhoto`. It does the whole check in one call, in this order:
+1. The SHA-256 of the file exactly as the user picked it.
+2. The preparation for the model (`preparePhoto`).
+3. The face search (`FaceFinder`), on the phone. It decides whether the face-swap test applies.
+4. The quality, photo and stability tests, on the phone.
+5. The face-swap test on the model server, but only when a face was found **and** the user agreed.
+6. The agent, which returns a `Report`.
+
 ```ts
 // file: photo-check.ts
-// Photo check. The quality, photo and stability tests run on the phone.
-// Only the face-swap test uses the server, and only with consent.
-import {
-  PhotoModel,
-  isPlainError,
-  photoRunners,
-  preparePhoto,
-  runAgent,
-  serverRunners,
-  sha256Hex,
-  translate,
-  type Lang,
-  type Report,
-  type Runner,
-  type Step,
-  type TestId,
-} from "@dfd/engine";
+// Photo check with the engine's checkPhoto. Everything runs on the phone, except the face-swap test,
+// which runs on our server only when a face is found and the user agreed.
+import { FaceFinder, PhotoModel, checkPhoto, isPlainError, translate, type Lang, type Report, type Step } from "@dfd/engine";
 
 let model: Promise<PhotoModel> | null = null;
+let finder: Promise<FaceFinder | undefined> | null = null;
 
 /** Loads the model once and reuses it. 24 MB the first time, then from the browser cache. */
 export function photoModel(): Promise<PhotoModel> {
@@ -178,10 +177,23 @@ export function photoModel(): Promise<PhotoModel> {
   return model;
 }
 
+/**
+ * Loads the face finder once and reuses it. If it cannot start (for example its files are missing offline),
+ * this gives undefined. checkPhoto then acts as if the photo shows a face, which is the careful choice.
+ */
+export function faceFinder(): Promise<FaceFinder | undefined> {
+  if (!finder) {
+    finder = FaceFinder.create({ wasmBase: "/mediapipe", modelUrl: "/live-models/face_landmarker.task" }).catch(() => {
+      finder = null; // try again next time
+      return undefined;
+    });
+  }
+  return finder;
+}
+
 export interface PhotoInput {
+  /** The photo exactly as the user picked it. */
   file: File;
-  /** Does the photo show a face? The engine cannot tell yet, so the page must say. */
-  hasFace: boolean;
   /** The user agreed to send this photo to our server. Ask first. Never default to true. */
   consent: boolean;
   /** The model server address, or "" when there is none. */
@@ -192,20 +204,21 @@ export interface PhotoInput {
   onStep?: (step: Step, likelihood: number) => void;
 }
 
-export async function checkPhoto({ file, hasFace, consent, serverUrl, signal, onStep }: PhotoInput): Promise<Report> {
-  const sha256 = await sha256Hex(file); // the file as the user picked it, before any change
-  const prepared = await preparePhoto(file); // throws a PlainError if this browser cannot open the file
-  const runners: Partial<Record<TestId, Runner>> = { ...photoRunners(prepared, await photoModel()) };
-  if (hasFace && consent) {
-    // Always add it when it applies. Offline it fails, and the step says why.
-    // If you leave it out, the step log shows face_swap as failed and the answer is Inconclusive.
-    runners.face_swap = serverRunners({ baseUrl: serverUrl, file, consent }).face_swap;
-  }
-  return runAgent({ kind: "photo", consent, hasFace, sha256, runners, signal, onStep });
+/** Named runPhotoCheck so it does not clash with the engine's own checkPhoto. */
+export async function runPhotoCheck({ file, consent, serverUrl, signal, onStep }: PhotoInput): Promise<Report> {
+  const [loadedModel, loadedFinder] = await Promise.all([photoModel(), faceFinder()]);
+  return checkPhoto({
+    file,
+    model: loadedModel,
+    finder: loadedFinder,
+    server: { baseUrl: serverUrl, consent }, // nothing is sent without consent, or when no face is found
+    signal,
+    onStep,
+  });
 }
 
 /**
- * Words to show when checkPhoto throws, in the user's language. It throws only when the photo cannot be
+ * Words to show when runPhotoCheck throws, in the user's language. It throws only when the photo cannot be
  * opened (preparePhoto) or the model cannot be loaded (PhotoModel.load). A test that fails gives a report instead.
  */
 export function photoErrorWords(error: unknown, lang: Lang = "en"): string {
@@ -219,34 +232,42 @@ export function photoErrorWords(error: unknown, lang: Lang = "en"): string {
 
 You get back a `Report` (section 7).
 
-- `PhotoModel.load` is slow the first time, because it downloads 24 MB. Start it as soon as the page opens. `model.backend` is `"webgpu"` or `"wasm"`. Scores can differ from the Python reference by up to 0.09 on most test photos, and by up to 0.14 on one 24-megapixel photo, because the int8 model behaves a little differently on each runtime.
+- Start `photoModel()` and `faceFinder()` as soon as the page opens. The model is slow the first time, because it downloads 24 MB. `model.backend` is `"webgpu"` or `"wasm"`. Scores can differ from the Python reference by up to 0.09 on most test photos, and by up to 0.14 on one 24-megapixel photo, because the int8 model behaves a little differently on each runtime.
 - Pass the file exactly as the user picked it. Do not resize or compress it first: the preparation must start from the original, and the hash must be of the original.
-- `sha256Hex(file)` hashes the original file, before any change.
-- `preparePhoto` throws a `PlainError` with "This photo could not be opened in this browser." when the browser cannot decode the file, or gives back only zeros (an iPhone browser can do that with a very large photo). It reads the photo in strips, never on one canvas the size of the whole photo. This has not been tried on an iPhone yet.
+- `checkPhoto` throws only when the photo cannot be opened: a `PlainError` with "This photo could not be opened in this browser.". That happens when the browser cannot decode the file, or gives back only zeros (an iPhone browser can do that with a very large photo). The photo is read in strips, never on one canvas the size of the whole photo. This has not been tried on an iPhone yet.
 - `PhotoModel.load` fails when the model or the `/ort/` files cannot be loaded. When the model file is the problem, the message is "Could not load the photo model (404).", "(text/html).", "(512 B)." or the browser's own network message in the brackets. A failed load stops its worker.
 - Neither failure gives a report. Catch both and show `photoErrorWords(error, lang)` from the example.
-- `model.close()` stops the worker. Scores still waiting, and every later `score()`, then fail ("The photo model is not loaded."). The example keeps one model for the whole visit, so it never closes it.
-- `runAgent` does not throw when a test fails ("Stopping, progress and errors" above).
-- Order of tests: quality first, then the photo test. Next comes stability, but only when the photo score is above 0.8, and then face swap, but only with `hasFace` and `consent`. The check stops early if the photo is too small or too blurred, or once two tests agree on a fake and the likelihood is 0.90 or more.
+- `model.close()` stops the worker. Scores still waiting, and every later `score()`, then fail ("The photo model is not loaded."). The example keeps one model for the whole visit, so it never closes it. `finder.close()` frees the face finder in the same way.
+- A failed test does not make `checkPhoto` throw ("Stopping, progress and errors" above).
+- Order of tests: quality first, then the photo test. Next comes stability, but only when the photo score is above 0.8, and then face swap, but only with a face and consent. The check stops early if the photo is too small or too blurred, or once two tests agree on a fake and the likelihood is 0.90 or more.
 - If the stability test cancels the photo sign, the answer is Inconclusive with "The tests found no clear sign either way." If the quality check itself crashes, the reason is "Some tests could not finish, so there is not enough to go on.", not that the photo is too small or blurred.
+- `checkPhoto` also takes `id` and `createdAt`, for tests only.
 
-### `hasFace`
+### The face finder
 
-The engine cannot find faces in a photo yet, so the page has to tell it.
+- `FaceFinder.create({ wasmBase, modelUrl })` loads MediaPipe's Face Landmarker. It tries the phone's GPU first and falls back to the CPU; `finder.delegate` says which (`"GPU"` or `"CPU"`). If it cannot start, it throws an error whose message is "The face finder could not start." That sentence has Telugu and Hindi entries, but the example above just goes on without the finder.
+- `checkPhoto` calls `finder.find` for you. It also finds small faces in big photos: it shrinks the photo to at most 1280 pixels on its longest side, looks at it whole, and if it sees no face, looks again in overlapping tiles.
+- You can call `finder.find(image, signal)` yourself, for example to draw boxes around the faces. `image` is an `ImageBitmap`, a loaded `<img>` or a `<canvas>`. It gives back `{ hasFace, faces }`, with one box (`x`, `y`, `w`, `h`) per face in pixels of the image as given.
+- The face search is not a step in the report. You see its result in whether the report has a `face_swap` step.
 
-| `hasFace` | `consent` | What happens |
+### When the photo shows a face
+
+`checkPhoto` acts as if there is a face when it cannot tell: no finder was passed, the finder failed, the search was stopped, or the photo could not be decoded for the search. That is the careful choice: it can never give a wrong "No sign of manipulation found".
+
+| Face | `consent` | What happens |
 |---|---|---|
-| `false` | either | No face-swap test. A full answer is possible, offline too |
-| `true` | `false` | The face-swap test is listed as skipped. The answer can be "Likely manipulated" or "Inconclusive", never "No sign of manipulation found" (CLAUDE.md section 5) |
-| `true` | `true` | Add the face-swap runner, as in the example. The server looks for the face. If it finds none, the step says "No face was found in this photo." and the answer cannot be "No sign of manipulation found". If you forget the runner, the step log shows `face_swap` as failed ("This test could not finish.") and the answer is Inconclusive, never "No sign of manipulation found" |
+| Not found | either | No face-swap test, and nothing is sent. A full answer is possible, offline too |
+| Found, or cannot tell | `false` | The face-swap test is listed as skipped. The answer can be "Likely manipulated" or "Inconclusive", never "No sign of manipulation found" (CLAUDE.md section 5) |
+| Found, or cannot tell | `true` | The photo goes to the server for the face-swap test, unless the check already stopped (the photo is too small or blurred, or the tests on the phone already confirmed a fake). If the server finds no face, the step says "No face was found in this photo." and the answer cannot be "No sign of manipulation found". With `serverUrl` set to `""`, the step fails with "No server address is set." and the answer is Inconclusive |
 
-If you are not sure, `true` is the careful choice: it can never give a wrong "No sign of manipulation found".
+If you ever wire the tests yourself instead of using `checkPhoto`, copy `engine/src/checks/photo.ts`. It shows why the face-swap runner must always be added when it applies.
 
 ### Offline
 
-- No face: the full check runs, the same as online.
-- Face, no consent: as in the table above.
-- Face, with consent: the face-swap step fails with "Could not reach the model server. Check the connection and the server address.", and the answer is "Inconclusive" with the next step "Check your connection and try again." The one exception: if the photo and stability tests already gave "Likely manipulated", the server is never called.
+- No face found: the full check runs, the same as online.
+- A face, no consent: as in the table above.
+- A face, with consent: the face-swap step fails with "Could not reach the model server. Check the connection and the server address.", and the answer is "Inconclusive" with the next step "Check your connection and try again." The one exception: if the photo and stability tests already gave "Likely manipulated", the server is never called.
+- The face finder's files are not on the phone: `faceFinder()` gives `undefined`, and the check acts as if there is a face.
 
 ## 4. Voice note and video
 
@@ -354,37 +375,95 @@ A video with no consent lists both `face_swap` and `voice` as skipped. A photo w
 ## 5. Live check
 
 How it fits together:
-1. The checker sends a link. The other person opens it and allows their camera.
-2. Their video reaches the checker's phone over WebRTC.
-3. `LiveTracker` watches that video **on the checker's phone**. Never run the tracker on the other person's phone, because they could fake its results.
-4. The engine asks for three moves: look at the camera, turn the head, pass a hand across the face. Every instruction must reach the other person.
+1. The checker's page opens a call and makes a link (`makeRoomCode`, `joinCall`). The checker sends the link to the other person.
+2. The other person opens the link and allows their camera. Their page joins the same call (`joinCall`). Both pages send their own camera and microphone.
+3. The video goes straight from one phone to the other over WebRTC. The model server only passes the setup messages between the two phones, and stores nothing.
+4. `LiveTracker` watches the other person's video **on the checker's phone**. Never run the tracker on the other person's phone, because they could fake its results.
+5. The engine asks for three moves: look at the camera, turn the head, pass a hand across the face. `remoteLiveSession` sends each instruction over the call, and `onInstruction` shows it on the other phone. Apart from the video itself, the check sends only these sentences: no image and no result ever leaves the checker's phone.
 
-The engine has no WebRTC code. The server has a room for the setup messages: `wss://<server address>/room/<code>`. The code is 4 to 32 letters, digits or `-`, and a room holds two people at most. The server refuses a third person's connection (HTTP 403), so their WebSocket closes at once. The server passes every text message (up to 64,000 characters) to the other person. It sends `{"type":"peer-joined"}` when the second person arrives and `{"type":"peer-left"}` when one leaves: exactly once per person who leaves, also when the server finds a dead connection while passing a message on. It stores nothing.
+`dev/call.ts` is a working version of both pages in one file: open `/call.html` on one device to run the check, then open the link it shows on the other.
+
+### The server address and the network
+
+- The call is set up through the model server's room, at `wss://<server address>/room/<code>`. Give `joinCall` the server's normal address: it makes the `wss://` address itself, and keeps any path.
+- On the dev server, the address is `${location.origin}/api`. `dev/vite.config.ts` passes `/api` on to the model server on the laptop, rooms included, so both phones only need to reach the laptop's dev page.
+- On the real site, use the `https` address that `bash server/run.sh` prints, the same one as in section 4. Both phones must be able to reach it.
+- **Both devices must be on the same Wi-Fi for now.** No STUN or TURN server is set up, and phones on mobile data usually cannot connect without a TURN server. Their call then ends after 30 seconds with "The call could not connect. Try again, or use another network." Once the team chooses a TURN server, it goes in `joinCall`'s `iceServers`. Ask Charan first: a TURN server can be a paid service.
+- A room holds two people at most. Anyone with the link can take the second place, so make a new code with `makeRoomCode()` for every call. Its 24 random characters cannot be guessed.
+
+### The checker's page
 
 ```ts
 // file: live-check.ts
-// Live check on the checker's phone. The tracker watches the other person's video as it arrives over WebRTC.
-import { LiveTracker, liveRunners, runAgent, translate, type Lang, type Report, type Step } from "@dfd/engine";
+// The checker's side of the live check. The other person's video comes over the call, and the tracker
+// watches it on this phone. Only the instruction sentences go back to them.
+import {
+  LiveTracker,
+  joinCall,
+  liveRunners,
+  makeRoomCode,
+  remoteLiveSession,
+  runAgent,
+  translate,
+  type Call,
+  type Lang,
+  type Report,
+  type Step,
+} from "@dfd/engine";
+
+export interface CheckerCall {
+  call: Call;
+  /** Send this link to the person to check. The code is after "#", so it never reaches our web host. */
+  link: string;
+}
+
+/**
+ * Opens a new call and waits in it for the other person.
+ * serverUrl: the model server, `${location.origin}/api` on the dev server, the run.sh https address on the site.
+ * joinPage: the page the other person opens, for example `${location.origin}/live/join`.
+ */
+export function startCall(serverUrl: string, joinPage: string, ownCamera: MediaStream): CheckerCall {
+  const code = makeRoomCode(); // a new code for every call
+  const call = joinCall({ serverUrl, code, localStream: ownCamera });
+  void call.ended.then(() => ownCamera.getTracks().forEach((track) => track.stop())); // the call is over: stop this camera
+  return { call, link: `${joinPage}#room=${code}` };
+}
+
+/** Plays the other person's video once it arrives. If the call ends first, call.ended says why. */
+export function showOtherPerson(call: Call, video: HTMLVideoElement): void {
+  call.remoteStream.then(
+    (stream) => (video.srcObject = stream),
+    () => undefined, // call.ended gives the reason
+  );
+}
 
 export interface LiveCheckOptions {
-  /** The <video> that plays the other person's stream. */
+  call: Call;
+  /** The <video> that plays the other person (showOtherPerson). It must be playing. */
   video: HTMLVideoElement;
-  /** Show the instruction on this screen and send it to the other person. */
-  say: (text: string) => void;
+  /** Shows each instruction on this screen. The other person's page gets it over the call. */
+  show: (text: string) => void;
   /** Called after each move with its step and the likelihood so far. */
   onStep?: (step: Step, likelihood: number) => void;
-  /** Abort it when either person hangs up or the page closes. The check stops at once and still gives a report. */
+  /** Abort it when the user leaves the page. The check also stops by itself when the call ends. */
   signal?: AbortSignal;
-  /** The other person's language for the instructions. */
+  /** The checker's language, for this screen only. */
   lang?: Lang;
 }
 
-export async function runLiveCheck({ video, say, onStep, signal, lang = "en" }: LiveCheckOptions): Promise<Report> {
+/** Start it once call.state is "connected". */
+export async function runLiveCheck({ call, video, show, onStep, signal, lang = "en" }: LiveCheckOptions): Promise<Report> {
+  const stop = new AbortController();
+  const stopCheck = () => stop.abort();
+  void call.ended.then(stopCheck); // the other person left or the call dropped: stop, and still give a report
+  if (signal?.aborted) stopCheck();
+  else signal?.addEventListener("abort", stopCheck, { once: true });
+
   // Not needed to avoid a crash, but the first move goes better once the video shows something.
-  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA && !signal?.aborted) {
+  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA && !stop.signal.aborted) {
     await new Promise((resolve) => {
       video.addEventListener("loadeddata", resolve, { once: true });
-      signal?.addEventListener("abort", resolve, { once: true }); // a hang-up before the first frame
+      stop.signal.addEventListener("abort", resolve, { once: true });
     });
   }
   const tracker = await LiveTracker.create({
@@ -392,65 +471,162 @@ export async function runLiveCheck({ video, say, onStep, signal, lang = "en" }: 
     faceModelUrl: "/live-models/face_landmarker.task",
     handModelUrl: "/live-models/hand_landmarker.task",
   });
+  const session = remoteLiveSession({
+    call,
+    tracker,
+    video,
+    show: (text) => show(translate(text, lang)), // this screen only: the other page translates for its own reader
+  });
+  session.start(); // lets the other page say that a check is running
   try {
     return await runAgent({
       kind: "live",
-      consent: false, // every live test runs on this phone; nothing goes to the model server
+      consent: false, // nothing goes to the model server: the video goes straight from phone to phone
       hasFace: true,
       sha256: null, // there is no file to hash
-      // One liveRunners call per check: the head turn is measured from where the head rested in the look move.
-      // Once a move's time is up or the signal is aborted, nothing calls observe or instruct again.
-      runners: liveRunners({
-        observe: (withHands) => tracker.observe(video, withHands),
-        instruct: (text) => say(translate(text, lang)),
-      }),
-      signal,
+      runners: liveRunners(session), // one liveRunners call per check
+      signal: stop.signal,
       onStep,
     });
   } finally {
+    session.end(); // tells the other page that the check is over
     tracker.close();
   }
 }
 
-/** Stops this phone's camera and the call. Both phones do this when the check ends, the call ends, or the page closes. */
-export function stopCall(video: HTMLVideoElement, ownCamera: MediaStream | null, peer: RTCPeerConnection | null): void {
-  ownCamera?.getTracks().forEach((track) => track.stop());
+/** Hangs up. close() ends the call and the received video. This page's own camera is stopped here. */
+export function hangUp(call: Call, ownCamera: MediaStream, video: HTMLVideoElement): void {
+  call.close();
+  ownCamera.getTracks().forEach((track) => track.stop());
   video.pause();
   video.srcObject = null;
-  peer?.close();
 }
 ```
 
-`liveRunners` takes a `LiveSession`. You supply three things:
+- `remoteLiveSession` gives `liveRunners` what it needs: `observe` watches the received video, and `instruct` shows the sentence on this screen (`show`) and sends it to the other page. It also takes `onFrames`, which gets numbers only, never images. `onFrames` is only for recording our own team's sessions to fit the limits, as the dev pages do. Leave it out of the product.
+- `session.start()` and `session.end()` each send one message, at most once. The first instruction sends `start` too, and nothing is sent after `end`.
+- The `<video>` must be playing for the tracker to see new frames. The dev page uses `autoplay playsinline muted`. Browsers may refuse to start a video with sound by itself until the user taps the page.
+- `dev/live.ts` runs the same moves on this laptop's own camera, with a `LiveSession` it writes itself (`observe`, `instruct` and the optional `onFrames`). That is for testing only.
 
-| Field | What it must do |
+### The other person's page
+
+```ts
+// file: live-join.ts
+// The page the other person opens from the link. It sends their camera and shows only the four instructions.
+// Nothing is tracked on this phone, and no result is shown here.
+import { joinCall, onInstruction, translate, type Call, type CallState, type Lang } from "@dfd/engine";
+
+/** The room code after "#room=" in the link. Read it in the browser, inside an effect. */
+export function roomFromLink(): string {
+  return new URLSearchParams(window.location.hash.slice(1)).get("room") ?? "";
+}
+
+export interface JoinPageOptions {
+  /** The same model server address as the checker's page. */
+  serverUrl: string;
+  /** This person's camera and microphone, from getUserMedia. */
+  ownCamera: MediaStream;
+  /** This person's language. */
+  lang: Lang;
+  /** Shows one instruction, already in this person's language. */
+  showInstruction: (text: string) => void;
+  /** A check started (true) or ended (false). Show your own words for these. */
+  onCheckRunning: (running: boolean) => void;
+  /** The call's state now, then every change. */
+  onState: (state: CallState) => void;
+  /** The call is over: why, in this person's language, or null when this page hung up. */
+  onEnded: (reason: string | null) => void;
+}
+
+export function joinAsChecked(o: JoinPageOptions): Call {
+  // A missing or broken code ends the call at once with "This call link is not valid. Ask for a new link."
+  const call = joinCall({ serverUrl: o.serverUrl, code: roomFromLink(), localStream: o.ownCamera });
+  o.onState(call.state);
+  call.onState(o.onState);
+  const stopListening = onInstruction(call, (message) => {
+    if (message.type === "instruct") o.showInstruction(translate(message.text, o.lang));
+    else o.onCheckRunning(message.type === "check-started");
+  });
+  void call.ended.then((error) => {
+    stopListening();
+    o.ownCamera.getTracks().forEach((track) => track.stop()); // the call is over: stop this phone's camera
+    o.onEnded(error ? translate(error.message, o.lang) : null);
+  });
+  return call; // call.close() hangs up; call.remoteStream is the checker's video, if you want to show it
+}
+```
+
+The other person can only ever see these four sentences (`INSTRUCTIONS` in the engine):
+- "Please look straight at the camera."
+- "Please turn your head slowly to one side, then back."
+- "Please pass your hand slowly across your face."
+- "Sorry, we did not see that. Please try once more."
+
+`onInstruction` drops everything else. Anyone can open a link, and the person running the "check" could be a scammer. If the page showed free text from the other side, a scammer could put a request for an OTP on the other person's screen, under our name. So never show text that came over the call, except what `onInstruction` gives you.
+
+- The sentences travel in English. Each page translates them for its own screen with `translate(text, lang)`, and all four have Telugu and Hindi entries. Never translate before sending: a translated sentence is not one of the four, so the other page would drop it. `remoteLiveSession` already sends the English.
+- `check-started` and `check-ended` carry no text. Show your own words for them, in Telugu and Hindi too.
+
+### The call
+
+`joinCall` returns a `Call` at once. It never throws: every problem ends the call with a reason.
+
+| Field | What it is |
 |---|---|
-| `observe(withHands)` | Return what the tracker sees right now: `tracker.observe(video, withHands)`. It is called about 10 times a second |
-| `instruct(text)` | Show the instruction and send it to the other person. The texts are "Please look straight at the camera.", "Please turn your head slowly to one side, then back.", "Please pass your hand slowly across your face." and "Sorry, we did not see that. Please try once more." |
-| `onFrames(test, frames)` | Optional. Numbers only, never images. It is only for recording our own team's sessions to fit the limits, which `dev/live.html` does. Leave it out of the product |
+| `state` | Where the call is now (next table). `onState(handler)` reports each change, and returns a function that stops listening |
+| `remoteStream` | A promise of the other person's video and sound. It rejects with the call's `PlainError` if the call ends before they arrive |
+| `ended` | A promise that settles once the call ends, with the reason: a `PlainError`, or `null` when this page hung up. It never rejects |
+| `error` | The same reason, or `null` while the call is on |
+| `close()` | Hangs up: ends the call, the room and the received video. It does not stop this page's own camera. Safe to call more than once |
+| `send`, `onMessage` | Small JSON messages over the call. `remoteLiveSession` and `onInstruction` use them, so you do not need them |
 
-Timing:
+| `state` | Means |
+|---|---|
+| `opening` | Reaching the room. Up to 10 seconds (`thresholds.CALL.roomOpenTimeoutMs`) |
+| `waiting` | In the room, and the other person is not there yet. There is no time limit: call `close()` when the user gives up |
+| `connecting` | The two browsers are connecting. Up to 30 seconds (`thresholds.CALL.connectTimeoutMs`) |
+| `connected` | The call is on. From here the room is no longer needed: the call goes on even if the room drops |
+| `ended` | Over. `ended` and `error` say why |
+
+- Use `call.ended` to learn that the call is over, not `onState`. A broken link ends the call inside `joinCall`, before you can add an `onState` handler.
+- `onState` reports changes only, so read `call.state` once at the start too, as `joinAsChecked` does.
+- A call cannot start again once it has ended. Make a new one with `joinCall`. On the checker's side, that means a new code and a new link.
+
+Why a call ends. Each one is a `PlainError` (`callWords` in the engine) with Telugu and Hindi entries, so show it with `translate(error.message, lang)`:
+
+| Sentence | When |
+|---|---|
+| "This call link is not valid. Ask for a new link." | The code is missing or wrong. It must be 4 to 32 letters, digits or `-` |
+| "Could not reach the call room. Check the connection and try again." | The room did not open within 10 seconds, the server cannot be reached, or the room dropped before the call was on |
+| "This call already has two people. Ask for a new link." | Two people are already in the room |
+| "The other person left the call." | The other person hung up or closed the page |
+| "The call could not connect. Try again, or use another network." | The two browsers did not connect within 30 seconds, usually because the devices are not on the same network |
+| "The call was cut off. Try again." | The connection broke after the call was on |
+| "The call has ended." | Only after this page hung up: as `remoteStream`'s rejection, or as a live move's finding. `ended` and `error` give `null` then |
+
+### Moves and timing
+
 - The whole live check has 60 seconds (`thresholds.LIVE_TIME_BUDGET_MS`). Photo, voice and video checks have 30 seconds (`thresholds.TIME_BUDGET_MS`).
-- Each move waits up to 10 seconds, asks once more, waits 10 seconds again, then gives up. A move that was not done counts as "did not follow the instructions". That is a warning, not proof.
+- Each move waits up to 10 seconds, asks once more ("Sorry, we did not see that. Please try once more."), waits 10 seconds again, then gives up. A move that was not done counts as "did not follow the instructions". That is a warning, not proof.
 - The look move always comes first, then the head turn, then the hand.
+- **If the look move sees no face, the check ends there.** The head turn and the hand are not asked for. The report is Inconclusive with "The person did not follow the instructions. That is a warning, not proof.", and the look step's finding is "No face was seen on the call." The same happens when the look move cannot finish: the other two moves are not asked for, and the reason is "Some tests could not finish, so there is not enough to go on."
 - If a move is still running when the time is up, its step says "This test took too long and was stopped." The move stops then: nothing calls `observe`, `instruct` or `onFrames` after that.
 - `runAgent` returns the report only at the end. To show the likelihood after each move (CLAUDE.md section 4), pass `onStep`, as the example does. The final report is still the answer.
-
-The moves:
 - Call `liveRunners` once per check, and pass its three runners together, as the example does. The head turn is measured from where the head rested during the look move, and those three runners keep that between them. So a camera off to one side does not make the person repeat a real turn, and a head held at an angle does not pass without turning.
 - The hand move ends only when the face has been seen clear of the hand for 3 frames in a row (`thresholds.LIVE.handClearFrames`). A face that vanishes under the hand does not end it.
 
-Hanging up:
-- Make one `AbortController` per check and pass its `signal`. Abort it when either person hangs up, the call drops or the page closes, then call `stopCall` from the example.
-- The move running then stops at once and fails ("This test could not finish."). No other move starts, and nothing calls `observe`, `instruct` or `onFrames` again. `runLiveCheck` still returns a report: Inconclusive, usually with "Some tests could not finish, so there is not enough to go on.", unless the evidence had already confirmed a fake.
+### Hanging up
 
-Results:
+- `runLiveCheck` in the example stops by itself when the call ends, because it aborts the check when `call.ended` settles. Also abort the `signal` you pass when the user leaves the page.
+- The move running then stops at once and fails. Its finding is "This test could not finish." or the call's own sentence, such as "The other person left the call.". No other move starts, and nothing calls `observe`, `instruct` or `onFrames` again. `runLiveCheck` still returns a report: Inconclusive, usually with "Some tests could not finish, so there is not enough to go on.", unless the evidence had already confirmed a fake.
+- Each phone stops its own camera when the call ends. Both examples do it in `call.ended`, and `hangUp` does it at once. In React, call `hangUp` (or `call.close()` on the other person's page) from the effect's cleanup too, after aborting the check's signal.
+
+### Results
+
 - Every live result has `source: "sample"` until the limits are fitted on our recordings (`thresholds.LIVE.fitted` is `false`). For now, show "Sample" on every live report (rule 1). Never quote any live-check accuracy (CLAUDE.md section 9).
-- While the video has no frame yet, `observe` gives a frame with no face, and frames before the first face are not counted as glitches. So starting early does not crash or count against the person. Waiting for `loadeddata`, as the example does, is still a good idea.
-- If MediaPipe itself fails during a check, that move and every later move fail ("This test could not finish."). The tracker cannot be used again: start a new check, which makes a new `LiveTracker`.
+- While the video has no frame yet, the tracker sees no face, and frames before the first face are not counted as glitches. So starting early does not crash or count against the person. Waiting for `loadeddata`, as the example does, is still a good idea.
+- If MediaPipe itself fails during a check, that move fails ("This test could not finish."), and so does every later move. The tracker cannot be used again: start a new check, which makes a new `LiveTracker`.
 - If `LiveTracker.create` fails (for example the `/mediapipe/` or `/live-models/` files are missing), `runLiveCheck` throws and there is no report. Catch it and tell the user.
-
-Stopping the camera: when the check ends, the call ends or the page closes, each phone must stop its own camera and close the connection (`stopCall` in the example). In React, call it from the effect's cleanup too, after aborting the check's signal.
 
 ## 6. Caller check
 
@@ -636,10 +812,10 @@ export const preview: ReportView = viewReport(sampleReports.inconclusive, "te");
 
 ## 9. Not tried yet
 
-- No page has run the engine inside Next.js. The photo worker (`new Worker(new URL("./worker.ts", import.meta.url))`), the onnxruntime files and MediaPipe have only run on the Vite dev server (`npm run dev -w @dfd/dev`, pages `/photo.html` and `/live.html`). If something fails to load in Next.js, compare with those pages first.
+- No page has run the engine inside Next.js. The photo worker (`new Worker(new URL("./worker.ts", import.meta.url))`), the onnxruntime files and MediaPipe have only run on the Vite dev server (`npm run dev -w @dfd/dev`, pages `/photo.html`, `/live.html`, `/call.html` and `/face.html`). If something fails to load in Next.js, compare with those pages first.
 - The project folder uses TypeScript 7, which does not have the older programmable interface. If `next build` fails while it checks types, giving `web` its own TypeScript 5 (in `web`'s `devDependencies`) may fix it. This has not been tried.
-- The photo check has not run on a phone yet. Reading photos in strips has not been tried on an iPhone.
+- The photo check has not run on a phone yet. Reading photos in strips has not been tried on an iPhone. The face finder and `checkPhoto` have only run on the dev page `/face.html`.
 - The check for a newer photo model needs the site to send `ETag` or `Last-Modified`. Nobody has checked what Vercel sends yet.
 - The live check has not run with a real person. Stopping on hang-up is covered by the engine's tests only.
-- The room works with real WebSocket clients on the laptop server, but has not been tried through the Cloudflare tunnel.
+- The call has not been tried through the Cloudflare tunnel, or on mobile data. Without a TURN server it needs both devices on the same Wi-Fi (section 5).
 - On a phone, the camera needs HTTPS. `next dev --experimental-https` serves your dev site over HTTPS with a self-signed certificate.

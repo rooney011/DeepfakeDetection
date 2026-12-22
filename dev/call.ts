@@ -4,13 +4,19 @@
 // The room goes through this page's own address (/api, passed to the model server by vite.config.ts),
 // so both phones only need to reach the laptop. Add ?server=<address> to use another server instead.
 // With no STUN or TURN server, both devices must be on the same network.
+// After each check, the checking side shows a "Save frames" link: the frame numbers of each move (no images) as one
+// JSON file that engine/scripts/fit-live.ts reads. Add ?label=real or ?label=swapped to the address so the file name
+// says which it was, then put the file in data/live/real or data/live/swapped.
 import { type Frame, LiveTracker, type Report, joinCall, liveRunners, makeRoomCode, onInstruction, remoteLiveSession, runAgent } from "@dfd/engine";
+import { LIVE_STEPS, type LabelledSession } from "../engine/src/live/fit";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 const remote = $("remote") as HTMLVideoElement;
 const local = $("local") as HTMLVideoElement;
 const params = new URLSearchParams(location.search);
 const serverUrl = params.get("server") ?? `${location.origin}/api`;
+const labelParam = params.get("label")?.toLowerCase();
+const label = labelParam === "real" || labelParam === "swapped" ? labelParam : null;
 
 let [role, code] = location.hash.slice(1).split("=") as [string | undefined, string | undefined];
 if ((role !== "check" && role !== "join") || !code) {
@@ -30,6 +36,8 @@ const debug = {
   received: [] as unknown[],
   steps: [] as string[],
   report: null as Report | null,
+  /** The saved frames file's name and contents, once a check has given frames. */
+  saved: null as { name: string; json: string } | null,
   remoteFrames: () => remote.getVideoPlaybackQuality().totalVideoFrames,
 };
 Object.assign(window, { dfd: debug });
@@ -69,9 +77,41 @@ if (role === "join") {
 let tracker: LiveTracker | null = null;
 const log: Record<string, Frame[]> = {};
 
+// The plain "Save frames" link, shown after a check that gave frames.
+const save = Object.assign(document.createElement("a"), { textContent: "Save frames", hidden: true });
+$("start").parentElement?.append(" ", save);
+if (!label && role === "check") $("start").parentElement?.append(" (no ?label=real or ?label=swapped in the address: the file will say unlabelled)");
+
+/** The frames of each finished move, shaped as fit-live.ts reads them: { live_look, live_turn, live_hand }. */
+function framesFile(): LabelledSession["frames"] | null {
+  const frames: LabelledSession["frames"] = {};
+  for (const step of LIVE_STEPS) if (log[step]) frames[step] = log[step];
+  return Object.keys(frames).length > 0 ? frames : null;
+}
+
+function offerFrames(): void {
+  const frames = framesFile();
+  if (!frames) return;
+  const json = JSON.stringify(frames);
+  const d = new Date();
+  const two = (n: number) => String(n).padStart(2, "0");
+  const time = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
+  const name = `live-${label ?? "unlabelled"}-${time}.json`; // this device's local time
+  save.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+  save.download = name;
+  save.hidden = false;
+  debug.saved = { name, json };
+}
+
 $("start").addEventListener("click", async () => {
   const button = $("start") as HTMLButtonElement;
   button.disabled = true;
+  // One file per check: frames from an earlier check must not end up in this one.
+  for (const step of Object.keys(log)) delete log[step];
+  if (save.href) URL.revokeObjectURL(save.href);
+  save.removeAttribute("href");
+  save.hidden = true;
+  debug.saved = null;
   $("say").textContent = "Loading face tracking...";
   tracker ??= await LiveTracker.create({
     wasmBase: "/mediapipe/",
@@ -104,6 +144,7 @@ $("start").addEventListener("click", async () => {
   });
   session.end();
   debug.report = report;
+  offerFrames();
   $("say").textContent = "Done.";
   $("report").textContent = JSON.stringify(report, null, 2);
   button.disabled = call.state === "ended";

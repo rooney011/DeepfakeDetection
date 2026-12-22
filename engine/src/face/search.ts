@@ -3,20 +3,7 @@
 // (2 x 2, then 4 x 4), because MediaPipe only finds faces that fill a good part of what it sees.
 
 import type { Box } from "../live/analyze";
-
-// These limits move to thresholds.ts later. They match server/app/thresholds.py.
-/** The photo is shrunk so its longest side is at most this many pixels before the search. Faster, same tiles. */
-export const FACE_SEARCH_MAX_SIDE = 1280;
-/** Tile grids tried in order when the whole image shows no face: 2 x 2, then 4 x 4. Tiles overlap by half. */
-export const FACE_SEARCH_LEVELS: readonly number[] = [2, 4];
-/** Nothing smaller than this on a side is searched (MIN_FACE_TILE on the server). */
-export const MIN_FACE_TILE = 32;
-/**
- * Two boxes are the same face when their centres are closer than this share of the bigger box's longest side.
- * Starting guess. The server compares nose tips with the distance between the eyes, which is about 0.4 of a
- * face box; a little more here, because a face cut by a tile edge gives a smaller, shifted box.
- */
-export const SAME_FACE_CENTRE_SHARE = 0.5;
+import { FACE_SEARCH } from "../thresholds";
 
 /** A part of the image to search, in pixels of the image being searched. */
 export type Region = Box;
@@ -34,7 +21,7 @@ export interface SearchOptions {
 }
 
 /** The tiles of an n x n grid that overlap by half, as on the server. Tiles under minTile on a side are left out. */
-export function tiles(width: number, height: number, n: number, minTile = MIN_FACE_TILE): Region[] {
+export function tiles(width: number, height: number, n: number, minTile: number = FACE_SEARCH.minTile): Region[] {
   const w = Math.floor((2 * width) / (n + 1));
   const h = Math.floor((2 * height) / (n + 1));
   if (Math.min(w, h) < minTile) return [];
@@ -48,7 +35,7 @@ export function tiles(width: number, height: number, n: number, minTile = MIN_FA
 }
 
 /** Scale that brings the longest side down to maxSide. Never enlarges. */
-export function searchScale(width: number, height: number, maxSide = FACE_SEARCH_MAX_SIDE): number {
+export function searchScale(width: number, height: number, maxSide: number = FACE_SEARCH.maxSide): number {
   const longest = Math.max(width, height);
   return longest > maxSide ? maxSide / longest : 1;
 }
@@ -71,7 +58,7 @@ export function boxFromPoints(points: readonly { x: number; y: number }[], regio
 }
 
 /** Keeps one box per face: the biggest, when boxes are close enough to be the same face. */
-export function mergeFaces(boxes: readonly Box[], share = SAME_FACE_CENTRE_SHARE): Box[] {
+export function mergeFaces(boxes: readonly Box[], share: number = FACE_SEARCH.sameFaceCentreShare): Box[] {
   const byArea = [...boxes].sort((a, b) => b.w * b.h - a.w * a.h);
   const kept: Box[] = [];
   for (const box of byArea) {
@@ -91,7 +78,7 @@ function sameFace(bigger: Box, other: Box, share: number): boolean {
  * finds a face. Returns boxes in pixels of that image. Throws if the signal stops it.
  */
 export async function searchFaces(width: number, height: number, detect: DetectRegion, options: SearchOptions = {}): Promise<Box[]> {
-  const { levels = FACE_SEARCH_LEVELS, minTile = MIN_FACE_TILE, signal, pause = nextTask } = options;
+  const { levels = FACE_SEARCH.levels, minTile = FACE_SEARCH.minTile, signal, pause = nextTask } = options;
   if (Math.min(width, height) < minTile) return [];
   const look = async (regions: readonly Region[]): Promise<Box[]> => {
     const found: Box[] = [];

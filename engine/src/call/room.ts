@@ -12,22 +12,7 @@
 // Browser only.
 
 import { PlainError } from "../errors";
-
-// Limits. These move to thresholds.ts later.
-/** How long to wait for the room to open before saying it cannot be reached. */
-export const ROOM_OPEN_TIMEOUT_MS = 10_000;
-/** How long the reachability check waits, when the room refused us, before saying it cannot be reached. */
-export const ROOM_PROBE_TIMEOUT_MS = 5_000;
-/** How long the two browsers get to connect, from the moment they start, before the call is given up. */
-export const CALL_CONNECT_TIMEOUT_MS = 30_000;
-/** Longest setup message. The server drops anything longer than 64,000 characters. */
-export const MAX_SIGNAL_CHARS = 64_000;
-/** Longest data channel message, in characters of JSON. Small messages only. */
-export const MAX_MESSAGE_CHARS = 16_000;
-/** Messages kept while the data channel is still opening. Older ones are dropped beyond this. */
-export const MAX_QUEUED_MESSAGES = 32;
-/** Characters in a new room code. 24 characters from 62 give about 143 bits: too many to guess. */
-export const ROOM_CODE_LENGTH = 24;
+import { CALL } from "../thresholds";
 
 /** The server's room code pattern (server/app/main.py). */
 export const ROOM_CODE_PATTERN = /^[A-Za-z0-9-]{4,32}$/;
@@ -89,7 +74,7 @@ export interface JoinOptions {
 }
 
 /** A new room code that nobody can guess, in the server's pattern. */
-export function makeRoomCode(length: number = ROOM_CODE_LENGTH): string {
+export function makeRoomCode(length: number = CALL.roomCodeLength): string {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
   const limit = 256 - (256 % alphabet.length); // bytes at or above this are dropped, so every character is equally likely
   let code = "";
@@ -178,13 +163,13 @@ class RoomCall implements Call {
   send(message: CallMessage): void {
     if (this._state === "ended") return;
     const text = JSON.stringify(message);
-    if (text.length > MAX_MESSAGE_CHARS) throw new Error(`Call messages must be under ${MAX_MESSAGE_CHARS} characters.`);
+    if (text.length > CALL.maxMessageChars) throw new Error(`Call messages must be under ${CALL.maxMessageChars} characters.`);
     if (this.channel?.readyState === "open") {
       this.channel.send(text);
       return;
     }
     this.outbox.push(text);
-    if (this.outbox.length > MAX_QUEUED_MESSAGES) this.outbox.shift();
+    if (this.outbox.length > CALL.maxQueuedMessages) this.outbox.shift();
   }
 
   onMessage(handler: (message: CallMessage) => void): () => void {
@@ -220,7 +205,7 @@ class RoomCall implements Call {
       return;
     }
     this.socket = socket;
-    this.openTimer = setTimeout(() => this.finish(new PlainError(callWords.unreachable)), ROOM_OPEN_TIMEOUT_MS);
+    this.openTimer = setTimeout(() => this.finish(new PlainError(callWords.unreachable)), CALL.roomOpenTimeoutMs);
     socket.onopen = () => {
       clearTimeout(this.openTimer);
       this.opened = true;
@@ -254,7 +239,7 @@ class RoomCall implements Call {
     const send = this.o.fetchImpl ?? globalThis.fetch?.bind(globalThis);
     if (send === undefined) return false;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), ROOM_PROBE_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), CALL.roomProbeTimeoutMs);
     try {
       const base = this.o.serverUrl.replace(/\/+$/, "").replace(/^ws(s?):/, "http$1:");
       await send(`${base}/health`, { method: "GET", cache: "no-store", signal: controller.signal });
@@ -268,7 +253,7 @@ class RoomCall implements Call {
 
   private signal(message: Signal): void {
     const text = JSON.stringify(message);
-    if (text.length > MAX_SIGNAL_CHARS) return; // the server would drop it anyway
+    if (text.length > CALL.maxSignalChars) return; // the server would drop it anyway
     if (this.socket?.readyState === 1) this.socket.send(text); // 1 is WebSocket.OPEN
   }
 
@@ -309,7 +294,7 @@ class RoomCall implements Call {
     this.setState("connecting");
     this.connectTimer = setTimeout(() => {
       if (this._state !== "connected") this.finish(new PlainError(callWords.failed));
-    }, CALL_CONNECT_TIMEOUT_MS);
+    }, CALL.connectTimeoutMs);
     pc.onicecandidate = (event: RTCPeerConnectionIceEvent) => {
       if (event.candidate) this.signal({ type: "ice", candidate: event.candidate.toJSON() });
     };
@@ -395,7 +380,7 @@ class RoomCall implements Call {
   }
 
   private onChannelMessage(data: unknown): void {
-    if (this._state === "ended" || typeof data !== "string" || data.length > MAX_MESSAGE_CHARS) return;
+    if (this._state === "ended" || typeof data !== "string" || data.length > CALL.maxMessageChars) return;
     let message: unknown;
     try {
       message = JSON.parse(data);
@@ -461,7 +446,7 @@ class RoomCall implements Call {
 }
 
 function readSignal(data: unknown): Signal | null {
-  if (typeof data !== "string" || data.length > MAX_SIGNAL_CHARS) return null;
+  if (typeof data !== "string" || data.length > CALL.maxSignalChars) return null;
   let m: unknown;
   try {
     m = JSON.parse(data);

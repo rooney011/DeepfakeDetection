@@ -36,9 +36,22 @@ export const SIGN = { strongAt: 0.9, weakAt: 0.6 } as const;
 /** Keeps log-odds finite when a test reports exactly 0 or 1. */
 export const PROBABILITY_FLOOR = 0.001;
 
-/** Caller rules (CLAUDE.md section 5). Banks in India must make service calls from numbers starting with this. */
-/** bankDigits: a 1600 number has exactly this many digits once +91, 0091 or a leading 0 is removed (TRAI 1600 series). */
-export const CALLER = { bankPrefix: "1600", bankDigits: 10 } as const;
+/** Caller rules (CLAUDE.md section 5). */
+export const CALLER = {
+  /** Banks in India must make service calls from numbers starting with this. */
+  bankPrefix: "1600",
+  /** A 1600 number has exactly this many digits once +91, 0091 or a leading 0 is removed (TRAI 1600 series). */
+  bankDigits: 10,
+  /**
+   * The number in the Android pop-up's link (caller-link.ts) counts as a phone number only with at least
+   * linkMinDigits and at most linkMaxDigits digits, not counting a leading "00". 3 lets short numbers such as 112
+   * through. 15 is the most ITU-T E.164 allows.
+   */
+  linkMinDigits: 3,
+  linkMaxDigits: 15,
+  /** The longest number text in the link, spaces and brackets included. */
+  linkMaxChars: 32,
+} as const;
 
 /**
  * Tests are combined within a channel. Channels are scored separately and the highest one wins,
@@ -165,4 +178,46 @@ export const LIVE = {
   handShare: 0.3,
   /** After the turn, the head counts as back when it is within this many degrees of where it rested. Starting guess. */
   backDegrees: 10,
+} as const;
+
+/**
+ * The two-person video call the live check runs over (call/room.ts): the room on the model server, and the
+ * connection between the two browsers.
+ */
+export const CALL = {
+  /** How long to wait for the room to open before saying it cannot be reached. */
+  roomOpenTimeoutMs: 10_000,
+  /** How long the reachability check waits, when the room refused us, before saying it cannot be reached. */
+  roomProbeTimeoutMs: 5_000,
+  /** How long the two browsers get to connect, from the moment they start, before the call is given up. */
+  connectTimeoutMs: 30_000,
+  /** Longest setup message. The server drops anything longer than 64,000 characters. */
+  maxSignalChars: 64_000,
+  /** Longest data channel message, in characters of JSON. Small messages only. */
+  maxMessageChars: 16_000,
+  /** Messages kept while the data channel is still opening. Older ones are dropped beyond this. */
+  maxQueuedMessages: 32,
+  /** Characters in a new room code. 24 characters from 62 give about 143 bits: too many to guess. */
+  roomCodeLength: 24,
+} as const;
+
+/**
+ * Looking for faces in a photo on the phone (face/search.ts and face/finder.ts): the same search as
+ * find_faces in server/app/models.py. levels and minTile match server/app/thresholds.py.
+ */
+export const FACE_SEARCH = {
+  /** The photo is shrunk so its longest side is at most this many pixels before the search. Faster, same tiles. */
+  maxSide: 1280,
+  /** Tile grids tried in order when the whole image shows no face: 2 x 2, then 4 x 4. Tiles overlap by half. */
+  levels: [2, 4] as readonly number[],
+  /** Nothing smaller than this on a side is searched (MIN_FACE_TILE on the server). */
+  minTile: 32,
+  /**
+   * Two boxes are the same face when their centres are closer than this share of the bigger box's longest side.
+   * Starting guess. The server compares nose tips with the distance between the eyes, which is about 0.4 of a
+   * face box; a little more here, because a face cut by a tile edge gives a smaller, shifted box.
+   */
+  sameFaceCentreShare: 0.5,
+  /** Faces MediaPipe reports per image or tile, as on the server (num_faces=4). */
+  maxFacesPerLook: 4,
 } as const;

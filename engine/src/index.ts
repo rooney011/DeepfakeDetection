@@ -6,6 +6,8 @@ export type * from "@dfd/contract";
 export { runAgent, usefulness, type AgentInput, type Runner } from "./agent";
 export { decide, type Cause, type Decision, type DecideInput } from "./answer";
 export { checkCaller, isBankNumber, normaliseNumber } from "./caller";
+export { callerNumberFromLink } from "./caller-link";
+export { MEDIAPIPE_FILES, ORT_FILES, engineFiles, type EngineFileBase } from "./assets";
 export { PlainError, isPlainError } from "./errors";
 export {
   agreeingTests,

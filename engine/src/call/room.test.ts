@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { isPlainError } from "../errors";
 import { FORBIDDEN } from "../testing";
+import { CALL } from "../thresholds";
 import { fakeNetwork, fakeStream, fakeTrack, settle } from "./fakes";
-import { type Call, ROOM_CODE_LENGTH, ROOM_CODE_PATTERN, callWords, joinCall, makeRoomCode, roomUrl } from "./room";
+import { type Call, ROOM_CODE_PATTERN, callWords, joinCall, makeRoomCode, roomUrl } from "./room";
 
 const SERVER = "https://dfd.example.test";
 
@@ -42,7 +43,7 @@ describe("room codes and addresses", () => {
     const codes = new Set(Array.from({ length: 200 }, () => makeRoomCode()));
     expect(codes.size).toBe(200);
     for (const code of codes) {
-      expect(code).toHaveLength(ROOM_CODE_LENGTH);
+      expect(code).toHaveLength(CALL.roomCodeLength);
       expect(code).toMatch(ROOM_CODE_PATTERN);
       expect(code).toMatch(/^[A-Za-z0-9]+$/);
     }
