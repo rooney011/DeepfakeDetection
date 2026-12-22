@@ -1,7 +1,8 @@
 "use client";
 
 import { WebsiteShell } from "@/components/WebsiteShell";
-import { useState } from "react";
+import { Fragment } from "react";
+import { CALLER_ANSWER_COLOURS, CALLER_ANSWER_WORDS, SECRET_ITEMS, useCallerCheck } from "@/lib/caller";
 
 const glassCard = {
   borderRadius: "16px",
@@ -23,25 +24,13 @@ const texts = [
 ];
 
 export default function CheckCallerPage() {
-  const [answers, setAnswers] = useState<Record<number, "yes" | "no" | undefined>>({});
+  // The engine's caller rules (checkCaller). Kept in memory only: never saved, never merged with a fake check.
+  const { answers, picked, view, answer: setAnswer, togglePick } = useCallerCheck();
+  const { result } = view;
 
-  let answer = "Answer the three questions";
-  let reason = "The result appears here.";
-  let answerColor = "#9a9aa3";
-
-  if (answers[0] === "yes") {
-    answer = "Likely a scam";
-    reason = "They asked for a secret code, a card number or an app.";
-    answerColor = "#FFCB3D";
-  } else if (answers[1] === "no") {
-    answer = "Likely a scam";
-    reason = "Their details do not match your own bank app.";
-    answerColor = "#FFCB3D";
-  } else if (answers[0] && answers[1] && answers[2]) {
-    answer = "Cannot confirm this caller";
-    reason = "Correct details prove nothing. Some scammers already know them.";
-    answerColor = "#f4f4f5";
-  }
+  const answer = result ? CALLER_ANSWER_WORDS[result.answer] : "Answer the three questions";
+  const reasons = result ? view.reasons : [view.needsPick ? "Pick what they asked for." : "The result appears here."];
+  const answerColor = CALLER_ANSWER_COLOURS[result ? result.answer : "none"];
 
   return (
     <WebsiteShell active="check-caller">
@@ -87,10 +76,11 @@ export default function CheckCallerPage() {
           <div style={{ ...glassCard, gap: "4px" }}>
             <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Three questions</span>
             {texts.map((text, i) => {
-              const v = answers[i];
+              const q = i as 0 | 1 | 2;
+              const v = answers[q];
               return (
+                <Fragment key={text}>
                 <div
-                  key={text}
                   style={{
                     display: "flex",
                     flexWrap: "wrap",
@@ -105,7 +95,7 @@ export default function CheckCallerPage() {
                     <button
                       type="button"
                       className="cta"
-                      onClick={() => setAnswers((prev) => ({ ...prev, [i]: "yes" }))}
+                      onClick={() => setAnswer(q, "yes")}
                       aria-pressed={v === "yes"}
                       style={{
                         minWidth: "72px",
@@ -123,7 +113,7 @@ export default function CheckCallerPage() {
                     <button
                       type="button"
                       className="cta"
-                      onClick={() => setAnswers((prev) => ({ ...prev, [i]: "no" }))}
+                      onClick={() => setAnswer(q, "no")}
                       aria-pressed={v === "no"}
                       style={{
                         minWidth: "72px",
@@ -140,6 +130,50 @@ export default function CheckCallerPage() {
                     </button>
                   </div>
                 </div>
+                {q === 0 && v === "yes" && (
+                  // Each of these has its own reason in the engine, so the user says which.
+                  // Only whether they asked: never what the code, card or PIN is (rule 5).
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                      gap: "16px",
+                      padding: "18px 0",
+                      borderBottom: "1px solid rgba(255,255,255,.07)",
+                    }}
+                  >
+                    <span style={{ flex: "1 1 280px", fontSize: "15px" }}>Which did they ask for?</span>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                      {SECRET_ITEMS.map((item) => {
+                        const on = picked.includes(item.id);
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className="cta"
+                            onClick={() => togglePick(item.id)}
+                            aria-pressed={on}
+                            style={{
+                              minWidth: "72px",
+                              minHeight: "44px",
+                              padding: "0 16px",
+                              borderRadius: "999px",
+                              border: "1px solid rgba(255,255,255,.25)",
+                              background: on ? "#ffffff" : "rgba(255,255,255,.06)",
+                              color: on ? "#070707" : "#f4f4f5",
+                              fontSize: "14px",
+                              fontWeight: 500,
+                            }}
+                          >
+                            {item.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                </Fragment>
               );
             })}
             <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
@@ -163,10 +197,12 @@ export default function CheckCallerPage() {
             <span style={{ fontSize: "26px", fontWeight: 500, letterSpacing: "-0.01em", color: answerColor }}>
               {answer}
             </span>
-            <span style={{ fontSize: "13px", color: "#c9c9cf" }}>{reason}</span>
+            {reasons.map((reason) => (
+              <span key={reason} style={{ fontSize: "13px", color: "#c9c9cf" }}>{reason}</span>
+            ))}
             <div
               style={{
-                display: answers[2] === "yes" ? "flex" : "none",
+                display: view.bankWarning ? "flex" : "none",
                 flexDirection: "column",
                 gap: "4px",
                 padding: "12px 14px",
@@ -177,16 +213,14 @@ export default function CheckCallerPage() {
               }}
             >
               <span style={{ fontWeight: 500 }}>Warning</span>
-              <span>
-                Commercial banks had to move service calls to numbers starting with 1600 by 1 January 2026.
-              </span>
+              <span>{view.bankWarning}</span>
             </div>
           </div>
 
           <div className="g" style={glassCard}>
             <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Next step, always</span>
             <span style={{ fontSize: "18px", fontWeight: 500, color: "#f4f4f5", letterSpacing: "-0.01em" }}>
-              Hang up and call the number printed on your card
+              {result ? result.nextStep : "Hang up and call the number printed on your card"}
             </span>
           </div>
 
@@ -195,7 +229,7 @@ export default function CheckCallerPage() {
               On your phone
             </span>
             <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
-              Android 10 or newer: a small window can appear when an unknown number calls. Not built yet.
+              Android 10 or newer: a small window can appear when an unknown number calls. Not yet tried on a phone.
             </span>
             <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
               iPhone: open this page yourself during the call.

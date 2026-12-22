@@ -141,7 +141,8 @@ export function WebsiteShell({
             </svg>
             Reports
           </Link>
-          <Link href="/models" aria-current={active === "models" ? "page" : undefined} style={active === "models" ? activeNavStyle : undefined}>
+          {/* There is no /models page: what each model can and cannot do is on the help page. */}
+          <Link href="/help#models" aria-current={active === "models" ? "page" : undefined} style={active === "models" ? activeNavStyle : undefined}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 18l5-6 4 3 7-9" />
             </svg>

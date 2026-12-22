@@ -1,4 +1,19 @@
+"use client";
+
 import { WebsiteShell } from "@/components/WebsiteShell";
+import { clearReports, listReports } from "@/lib/reports";
+import {
+  defaultServerUrl,
+  language,
+  savedServerUrl,
+  serverHealthLine,
+  serverUrl,
+  serverUrlProblem,
+  setLanguage,
+  setServerUrl,
+} from "@/lib/settings";
+import { serverHealth, type Lang } from "@dfd/engine";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const glassCard = {
   borderRadius: "16px",
@@ -21,7 +36,91 @@ const checkboxStyle = {
   flex: "none" as const,
 };
 
+const radioStyle = { width: "20px", height: "20px", margin: "1px 0 0", accentColor: "#FFC21A", flex: "none" as const };
+
+// The small pill buttons Pavan uses for filters on the checks page.
+const pillButton = {
+  padding: "10px 18px",
+  borderRadius: "999px",
+  border: "1px solid rgba(255,255,255,.14)",
+  background: "rgba(255,255,255,.05)",
+  color: "#f4f4f5",
+  fontSize: "13px",
+  flex: "none" as const,
+};
+
+// The search box in WebsiteShell's top bar.
+const addressInput = {
+  flex: "1 1 220px",
+  minWidth: 0,
+  height: "44px",
+  boxSizing: "border-box" as const,
+  padding: "0 14px",
+  borderRadius: "12px",
+  background: "rgba(255,255,255,.05)",
+  border: "1px solid rgba(255,255,255,.12)",
+  color: "#f4f4f5",
+  font: "inherit",
+};
+
+const LANGUAGES: { lang: Lang; id: string; name: string; status: string }[] = [
+  { lang: "en", id: "s-en", name: "English", status: "Ready" },
+  { lang: "te", id: "s-te", name: "Telugu", status: "Draft. Report text only" },
+  { lang: "hi", id: "s-hi", name: "Hindi", status: "Draft. Report text only" },
+];
+
 export default function SettingsPage() {
+  // Read after the first render: the server render has no localStorage, and both must match.
+  const [lang, setLang] = useState<Lang>("en");
+  const [address, setAddress] = useState("");
+  const [placeholder, setPlaceholder] = useState("");
+  const [addressNote, setAddressNote] = useState<string | null>(null);
+  const [health, setHealth] = useState("Checking the model server…");
+  const [kept, setKept] = useState<number | null>(null);
+
+  // Only the latest health check may write its line, and none after the page is left.
+  const latestCheck = useRef(0);
+  const checkServer = useCallback(() => {
+    const ticket = ++latestCheck.current;
+    setHealth("Checking the model server…");
+    void serverHealth(serverUrl()).then((result) => {
+      if (ticket === latestCheck.current) setHealth(serverHealthLine(result));
+    });
+  }, []);
+
+  useEffect(() => {
+    setLang(language());
+    setAddress(savedServerUrl());
+    setPlaceholder(defaultServerUrl());
+    setKept(listReports().length);
+    checkServer();
+    return () => {
+      latestCheck.current++;
+    };
+  }, [checkServer]);
+
+  const chooseLanguage = (next: Lang) => {
+    setLanguage(next);
+    setLang(next);
+  };
+
+  const saveAddress = () => {
+    const problem = serverUrlProblem(address);
+    if (problem) {
+      setAddressNote(problem);
+      return;
+    }
+    setServerUrl(address);
+    setAddress(savedServerUrl());
+    setAddressNote(address.trim() ? "Saved." : "Saved. Using this site's own server.");
+    checkServer();
+  };
+
+  const clearPast = () => {
+    clearReports();
+    setKept(listReports().length);
+  };
+
   return (
     <WebsiteShell active="settings">
       <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
@@ -51,14 +150,15 @@ export default function SettingsPage() {
             <span style={{ fontSize: "16px", fontWeight: 500, color: "#f4f4f5", letterSpacing: "-0.01em" }}>
               Privacy
             </span>
+            {/* Consent is asked on each check screen, unticked every time (CLAUDE.md rule 7). Nothing here turns it on. */}
             <div style={{ display: "flex", gap: "14px", alignItems: "flex-start", padding: "14px 0", borderBottom: "1px solid rgba(255,255,255,.07)" }}>
-              <input id="s-server" type="checkbox" style={checkboxStyle} />
+              <input id="s-server" type="checkbox" checked={false} disabled readOnly style={checkboxStyle} />
               <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
                 <label htmlFor="s-server" style={{ fontWeight: 500 }}>
                   Send media to our server for face and voice tests
                 </label>
                 <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
-                  Off until you agree. We ask again for each file.
+                  Off until you agree. We ask on the check screen, for each file.
                 </span>
               </div>
             </div>
@@ -78,6 +178,17 @@ export default function SettingsPage() {
                 <span style={{ fontSize: "13px", color: "#c9c9cf" }}>Always on.</span>
               </div>
             </div>
+            <div style={{ display: "flex", gap: "14px", alignItems: "center", padding: "14px 0" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px", flex: 1, minWidth: 0 }}>
+                <span style={{ fontWeight: 500 }}>Past checks on this device</span>
+                <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
+                  {kept === null ? "Answers and fingerprints only, never the files." : `${kept} kept. Answers and fingerprints only, never the files.`}
+                </span>
+              </div>
+              <button type="button" className="chip" onClick={clearPast} disabled={!kept} style={pillButton}>
+                Clear past checks
+              </button>
+            </div>
           </div>
 
           <div style={{ ...glassCard, gap: 0 }}>
@@ -90,7 +201,7 @@ export default function SettingsPage() {
                 <label htmlFor="s-popup" style={{ fontWeight: 500 }}>
                   Show a pop-up when an unknown number calls
                 </label>
-                <span style={{ fontSize: "13px", color: "#c9c9cf" }}>Android 10 or newer. Not built yet.</span>
+                <span style={{ fontSize: "13px", color: "#c9c9cf" }}>Android 10 or newer. Turn it on in our Android app.</span>
               </div>
             </div>
             <div style={{ display: "flex", gap: "14px", alignItems: "flex-start", padding: "14px 0", borderBottom: "1px solid rgba(255,255,255,.07)" }}>
@@ -113,20 +224,20 @@ export default function SettingsPage() {
               Report
             </span>
             <div style={{ display: "flex", gap: "14px", alignItems: "flex-start", padding: "14px 0", borderBottom: "1px solid rgba(255,255,255,.07)" }}>
-              <input id="s-ai" type="checkbox" style={checkboxStyle} />
+              <input id="s-ai" type="checkbox" disabled style={checkboxStyle} />
               <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
                 <label htmlFor="s-ai" style={{ fontWeight: 500 }}>Let AI reword the report</label>
                 <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
-                  Optional. It only rewords finished facts. A fixed template is used if it fails.
+                  Optional. It only rewords finished facts. Not built yet: a fixed template writes every report.
                 </span>
               </div>
             </div>
             <div style={{ display: "flex", gap: "14px", alignItems: "flex-start", padding: "14px 0", borderBottom: "1px solid rgba(255,255,255,.07)" }}>
-              <input id="s-hash" type="checkbox" defaultChecked style={checkboxStyle} />
+              <input id="s-hash" type="checkbox" defaultChecked disabled style={checkboxStyle} />
               <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
                 <label htmlFor="s-hash" style={{ fontWeight: 500 }}>Add the file fingerprint (SHA-256)</label>
                 <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
-                  Shows whether the file changed after the check.
+                  Always on. Shows whether the file changed after the check.
                 </span>
               </div>
             </div>
@@ -136,26 +247,65 @@ export default function SettingsPage() {
             <span style={{ fontSize: "16px", fontWeight: 500, color: "#f4f4f5", letterSpacing: "-0.01em" }}>
               Language
             </span>
-            <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
-              <input id="s-en" name="lang" type="radio" defaultChecked style={{ width: "20px", height: "20px", margin: "1px 0 0", accentColor: "#FFC21A", flex: "none" }} />
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <label htmlFor="s-en" style={{ fontWeight: 500 }}>English</label>
-                <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Ready</span>
+            {LANGUAGES.map((option) => (
+              <div key={option.lang} style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
+                <input
+                  id={option.id}
+                  name="lang"
+                  type="radio"
+                  checked={lang === option.lang}
+                  onChange={() => chooseLanguage(option.lang)}
+                  style={radioStyle}
+                />
+                <div style={{ display: "flex", flexDirection: "column" }}>
+                  <label htmlFor={option.id} style={{ fontWeight: 500 }}>{option.name}</label>
+                  <span style={{ fontSize: "12px", color: "#9a9aa3" }}>{option.status}</span>
+                </div>
               </div>
-            </div>
-            <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
-              <input id="s-te" name="lang" type="radio" disabled style={{ width: "20px", height: "20px", margin: "1px 0 0", accentColor: "#FFC21A", flex: "none" }} />
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <label htmlFor="s-te" style={{ fontWeight: 500 }}>Telugu</label>
-                <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Not started</span>
+            ))}
+          </div>
+
+          <div style={{ ...glassCard, gap: 0 }}>
+            <span style={{ fontSize: "16px", fontWeight: 500, color: "#f4f4f5", letterSpacing: "-0.01em" }}>
+              Model server
+            </span>
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px", padding: "14px 0" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <label htmlFor="s-address" style={{ fontWeight: 500 }}>Server address</label>
+                <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
+                  For the face-swap and voice tests, and to set up live calls. Leave it empty to use this site&apos;s own server.
+                </span>
               </div>
-            </div>
-            <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
-              <input id="s-hi" name="lang" type="radio" disabled style={{ width: "20px", height: "20px", margin: "1px 0 0", accentColor: "#FFC21A", flex: "none" }} />
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <label htmlFor="s-hi" style={{ fontWeight: 500 }}>Hindi</label>
-                <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Not started</span>
-              </div>
+              <form
+                noValidate
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  saveAddress();
+                }}
+                style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center" }}
+              >
+                <input
+                  id="s-address"
+                  type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder={placeholder}
+                  value={address}
+                  onChange={(event) => {
+                    setAddress(event.target.value);
+                    setAddressNote(null);
+                  }}
+                  style={addressInput}
+                />
+                <button type="submit" className="chip" style={pillButton}>
+                  Save
+                </button>
+              </form>
+              {addressNote ? <span style={{ fontSize: "13px", color: "#c9c9cf" }}>{addressNote}</span> : null}
+              <span role="status" style={{ fontSize: "13px", color: "#c9c9cf" }}>
+                {health}
+              </span>
             </div>
           </div>
         </div>

@@ -1,4 +1,10 @@
+"use client";
+
 import { WebsiteShell } from "@/components/WebsiteShell";
+import { fileReportRows, reportFromAddress, type FileReportContent } from "@/lib/fileReportRows";
+import { language, setLanguage } from "@/lib/settings";
+import type { Lang, Report } from "@dfd/engine";
+import { useEffect, useState } from "react";
 
 const glassCard = {
   borderRadius: "16px",
@@ -13,20 +19,47 @@ const glassCard = {
   gap: "10px",
 };
 
-const reportRows = [
-  { label: "Answer", value: "Likely manipulated", color: "#FFCB3D" },
-  { label: "Likelihood", value: "0.94", color: "#f4f4f5" },
-  { label: "File", value: "forwarded_photo.jpg", color: "#f4f4f5" },
-  { label: "Checked", value: "22 Dec 2026, 18:42 on this phone", color: "#f4f4f5" },
-  { label: "Step 1", value: "Quality check: clear enough to test", color: "#f4f4f5" },
-  { label: "Step 2", value: "Photo test: 0.96 chance of AI-made", color: "#f4f4f5" },
-  { label: "Step 3", value: "Stability test: 0.91 after a small change, so the sign held", color: "#f4f4f5" },
-  { label: "Next step", value: "Ask the sender for the original file", color: "#f4f4f5" },
+/** Shown until this device has a report of its own. Every value in it is a sample. */
+const SAMPLE: FileReportContent = {
+  id: null,
+  sample: "Sample",
+  rows: [
+    { label: "Answer", value: "Likely manipulated", color: "#FFCB3D" },
+    { label: "Likelihood", value: "0.94", color: "#f4f4f5" },
+    { label: "File", value: "forwarded_photo.jpg", color: "#f4f4f5" },
+    { label: "Checked", value: "22 Dec 2026, 18:42 on this phone", color: "#f4f4f5" },
+    { label: "Step 1", value: "Quality check: clear enough to test", color: "#f4f4f5" },
+    { label: "Step 2", value: "Photo test: 0.96 chance of AI-made", color: "#f4f4f5" },
+    { label: "Step 3", value: "Stability test: 0.91 after a small change, so the sign held", color: "#f4f4f5" },
+    { label: "Next step", value: "Ask the sender for the original file", color: "#f4f4f5" },
+  ],
+  sha256: "9f2c41d8…b07e3a15",
+};
+
+/** The report languages. Telugu and Hindi are drafts until a speaker on the team checks them. */
+const LANGUAGES: { lang: Lang; name: string; status: string }[] = [
+  { lang: "en", name: "English", status: "Ready" },
+  { lang: "te", name: "Telugu", status: "Draft" },
+  { lang: "hi", name: "Hindi", status: "Draft" },
 ];
 
 export default function ReportsPage() {
+  // undefined: not read yet; null: this device has no report, so the sample shows.
+  const [report, setReport] = useState<Report | null | undefined>(undefined);
+  const [lang, setLang] = useState<Lang>("en");
+  useEffect(() => {
+    setLang(language());
+    setReport(reportFromAddress() ?? null);
+  }, []);
+  const content = report === undefined ? null : report === null ? SAMPLE : fileReportRows(report, lang);
+  const reportRows = content?.rows ?? [];
+  const chooseLanguage = (next: Lang) => {
+    setLanguage(next);
+    setLang(next);
+  };
+
   return (
-    <WebsiteShell active="reports" topNotice="Sample report shown.">
+    <WebsiteShell active="reports" topNotice={content?.sample ? "Sample report shown." : undefined}>
       <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "12px" }}>
           <span
@@ -44,22 +77,24 @@ export default function ReportsPage() {
           </h1>
           <span style={{ color: "#9a9aa3", fontSize: "14px" }}>One report per check</span>
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-          <span
-            className="chip"
-            style={{
-              padding: "8px 16px",
-              borderRadius: "999px",
-              border: "1px solid rgba(255,255,255,.14)",
-              background: "rgba(255,255,255,.05)",
-              backdropFilter: "blur(14px)",
-              WebkitBackdropFilter: "blur(14px)",
-              fontSize: "13px",
-            }}
-          >
-            Sample
-          </span>
-        </div>
+        {content?.sample ? (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+            <span
+              className="chip"
+              style={{
+                padding: "8px 16px",
+                borderRadius: "999px",
+                border: "1px solid rgba(255,255,255,.14)",
+                background: "rgba(255,255,255,.05)",
+                backdropFilter: "blur(14px)",
+                WebkitBackdropFilter: "blur(14px)",
+                fontSize: "13px",
+              }}
+            >
+              {content.sample}
+            </span>
+          </div>
+        ) : null}
       </div>
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", alignItems: "stretch" }}>
@@ -67,9 +102,11 @@ export default function ReportsPage() {
           <div style={{ ...glassCard, gap: 0, padding: "22px 24px" }}>
             <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", gap: "10px" }}>
               <span style={{ fontSize: "20px", fontWeight: 500 }}>Authenticity report</span>
-              <span style={{ padding: "5px 12px", borderRadius: "999px", border: "1px solid #FFC940", color: "#FFC940", fontSize: "12px" }}>
-                Sample
-              </span>
+              {content?.sample ? (
+                <span style={{ padding: "5px 12px", borderRadius: "999px", border: "1px solid #FFC940", color: "#FFC940", fontSize: "12px" }}>
+                  {content.sample}
+                </span>
+              ) : null}
             </div>
             {reportRows.map((row) => (
               <div
@@ -99,7 +136,7 @@ export default function ReportsPage() {
                   overflowWrap: "anywhere",
                 }}
               >
-                9f2c41d8…b07e3a15
+                {content?.sha256}
               </span>
             </div>
             <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
@@ -139,27 +176,22 @@ export default function ReportsPage() {
             <span style={{ fontSize: "16px", fontWeight: 500, color: "#f4f4f5", letterSpacing: "-0.01em" }}>
               Language
             </span>
-            <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
-              <input id="en" name="lang" type="radio" defaultChecked style={{ width: "20px", height: "20px", margin: "1px 0 0", accentColor: "#FFC21A", flex: "none" }} />
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <label htmlFor="en" style={{ fontWeight: 500 }}>English</label>
-                <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Ready</span>
+            {LANGUAGES.map((option) => (
+              <div key={option.lang} style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
+                <input
+                  id={option.lang}
+                  name="lang"
+                  type="radio"
+                  checked={lang === option.lang}
+                  onChange={() => chooseLanguage(option.lang)}
+                  style={{ width: "20px", height: "20px", margin: "1px 0 0", accentColor: "#FFC21A", flex: "none" }}
+                />
+                <div style={{ display: "flex", flexDirection: "column" }}>
+                  <label htmlFor={option.lang} style={{ fontWeight: 500 }}>{option.name}</label>
+                  <span style={{ fontSize: "12px", color: "#9a9aa3" }}>{option.status}</span>
+                </div>
               </div>
-            </div>
-            <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
-              <input id="te" name="lang" type="radio" disabled style={{ width: "20px", height: "20px", margin: "1px 0 0", accentColor: "#FFC21A", flex: "none" }} />
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <label htmlFor="te" style={{ fontWeight: 500 }}>Telugu</label>
-                <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Not started</span>
-              </div>
-            </div>
-            <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
-              <input id="hi" name="lang" type="radio" disabled style={{ width: "20px", height: "20px", margin: "1px 0 0", accentColor: "#FFC21A", flex: "none" }} />
-              <div style={{ display: "flex", flexDirection: "column" }}>
-                <label htmlFor="hi" style={{ fontWeight: 500 }}>Hindi</label>
-                <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Not started</span>
-              </div>
-            </div>
+            ))}
           </div>
 
           <div className="g" style={glassCard}>

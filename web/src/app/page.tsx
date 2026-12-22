@@ -1,8 +1,11 @@
 "use client";
 
 import { WebsiteShell } from "@/components/WebsiteShell";
+import { ANSWER_COLORS, findingWithSample, formatLikelihood, likelihoodLine, shortHash, viewReport } from "@/lib/fileReportView";
+import { latestReport } from "@/lib/reports";
+import { language } from "@/lib/settings";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const glassCard = {
   borderRadius: "16px",
@@ -13,8 +16,130 @@ const glassCard = {
   boxShadow: "inset 0 1px 0 rgba(255,255,255,.1), 0 12px 40px rgba(0,0,0,.35)",
 } as const;
 
+interface DashStep {
+  n: number;
+  name: string;
+  /** The short line on the step card. */
+  card: string;
+  /** The line in the table's Result column. */
+  result: string;
+  why: string;
+  likelihood: number;
+  time: string;
+  border: string;
+}
+
+interface DashContent {
+  notice: string;
+  title: string;
+  /** Next to the title: the file name in the sample, the short fingerprint for a saved check. */
+  subtitle: string;
+  chips: string[];
+  /** Over the answer card. */
+  which: string;
+  /** "Sample" in the chosen language when any step is a sample, otherwise null. */
+  sample: string | null;
+  answer: string;
+  answerColor: string;
+  reason: string;
+  likelihood: number;
+  chart: ReturnType<typeof likelihoodLine>;
+  testsRun: string;
+  testsTime: string;
+  testNames: string;
+  fingerprintLabel: string;
+  fingerprint: string;
+  steps: DashStep[];
+  nextStep: string;
+  stopWhy: string;
+}
+
+/** Shown until this device has a check of its own. Every value in it is a sample. */
+const SAMPLE: DashContent = {
+  notice: "Sample check shown. Model numbers are measured.",
+  title: "Photo check",
+  subtitle: "forwarded_photo.jpg",
+  chips: ["Sample", "Photo", "Ran on this phone", "Nothing uploaded"],
+  which: "Sample check",
+  sample: "Sample",
+  answer: "Likely manipulated",
+  answerColor: "#FFCB3D",
+  reason: "Likelihood is 0.90 or more, and a second test agrees.",
+  likelihood: 0.94,
+  chart: {
+    line: "M4 30H50L62 8H140",
+    fill: "M4 30H50L62 8H140V52H4z",
+    end: { x: 140, y: 8 },
+    label: "Likelihood rose from 0.50 to 0.94 after the photo test and stayed there",
+  },
+  testsRun: "3",
+  testsTime: "in 2.1 s",
+  testNames: "Quality check, photo test, stability test",
+  fingerprintLabel: "File fingerprint (SHA-256), sample",
+  fingerprint: "9f2c41d8…b07e3a15",
+  steps: [
+    { n: 1, name: "Quality check", card: "Clear enough to test", result: "Clear enough to test", why: "A blurry photo cannot be judged", likelihood: 0.5, time: "0.2 s", border: "#6f6f78" },
+    { n: 2, name: "Photo test", card: "0.96 chance of AI-made", result: "0.96 chance of AI-made", why: "The most useful test left", likelihood: 0.94, time: "1.4 s", border: "#FFC21A" },
+    { n: 3, name: "Stability test", card: "0.91, the sign held", result: "0.91 after a small change", why: "A second test must agree", likelihood: 0.94, time: "0.5 s", border: "#FFC940" },
+  ],
+  nextStep: "Ask the sender for the original file",
+  stopWhy: "A rule gave an answer",
+};
+
+const STEP_BORDERS = { strong_fake: "#FFC21A", weak_fake: "#FFC940", none: "#6f6f78", not_useful: "#6f6f78" } as const;
+
+/** The latest check saved on this device, in the dashboard's words, or the sample when there is none. */
+function loadContent(): DashContent {
+  const report = latestReport();
+  if (!report) return SAMPLE;
+  const v = viewReport(report, language());
+  const mark = (text: string) => (v.sample ? `${text}, ${v.sampleWord.toLowerCase()}` : text);
+  const ran = v.steps.filter((s) => s.status !== "skipped");
+  const names = ran.map((s, i) => (i === 0 ? s.name : s.name.charAt(0).toLowerCase() + s.name.slice(1)));
+  return {
+    notice: v.sample ? "Latest check shown. It is a sample. Model numbers are measured." : "Latest check shown. Model numbers are measured.",
+    title: v.title,
+    subtitle: shortHash(v.sha256),
+    chips: [
+      ...(v.sample ? [v.sampleWord] : []),
+      v.type,
+      ...(v.ranOnPhone ? ["Ran on this phone"] : []),
+      v.usedServer ? "Sent to our server with consent" : "Nothing uploaded",
+    ],
+    which: mark("Latest check"),
+    sample: v.sample ? v.sampleWord : null,
+    answer: v.answer,
+    answerColor: v.answerColor,
+    reason: v.reason,
+    likelihood: v.likelihood,
+    chart: likelihoodLine(v.steps),
+    testsRun: String(v.testsRun),
+    testsTime: `in ${v.totalSeconds}`,
+    testNames: names.length > 0 ? names.join(", ") : "No test ran",
+    fingerprintLabel: mark("File fingerprint (SHA-256)"),
+    fingerprint: v.sha256 ?? "None. A live check has no file.",
+    steps: v.steps.map((s) => ({
+      n: s.n,
+      name: s.name,
+      card: findingWithSample(s, v.sampleWord),
+      result: findingWithSample(s, v.sampleWord),
+      why: s.why,
+      likelihood: s.likelihoodAfter,
+      time: s.seconds,
+      border: STEP_BORDERS[s.sign],
+    })),
+    nextStep: v.nextStep,
+    stopWhy: v.reason,
+  };
+}
+
 export default function DashboardPage() {
   const [tab, setTab] = useState<"log" | "parts" | "limits">("log");
+  const [content, setContent] = useState<DashContent | null>(null);
+  useEffect(() => setContent(loadContent()), []);
+  const c = content ?? SAMPLE;
+  const ready = content !== null;
+  const high = (p: number) => (p >= 0.9 ? { color: ANSWER_COLORS.likely_manipulated } : {});
 
   const tabStyle = (active: boolean) => ({
     background: "transparent",
@@ -27,7 +152,7 @@ export default function DashboardPage() {
   });
 
   return (
-    <WebsiteShell active="dashboard" topNotice="Sample check shown. Model numbers are measured.">
+    <WebsiteShell active="dashboard" topNotice={ready ? c.notice : undefined}>
       <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "12px" }}>
           <span
@@ -41,14 +166,14 @@ export default function DashboardPage() {
             }}
           />
           <h1 style={{ margin: 0, fontSize: "22px", fontWeight: 500, letterSpacing: "-0.01em" }}>
-            Photo check
+            {ready ? c.title : ""}
           </h1>
           <span style={{ color: "#9a9aa3", fontFamily: "var(--font-geist-mono), 'Geist Mono', ui-monospace, monospace", fontSize: "13px" }}>
-            forwarded_photo.jpg
+            {ready ? c.subtitle : ""}
           </span>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-          {["Sample", "Photo", "Ran on this phone", "Nothing uploaded"].map((label) => (
+          {(ready ? c.chips : []).map((label) => (
             <span
               key={label}
               className="chip"
@@ -72,43 +197,43 @@ export default function DashboardPage() {
         <section style={{ flex: "1.2 1 320px", minWidth: 0, display: "flex", flexDirection: "column", gap: "12px" }}>
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "12px" }}>
             <h2 style={{ margin: 0, fontSize: "19px", fontWeight: 500 }}>Answer</h2>
-            <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Sample check</span>
+            <span style={{ fontSize: "12px", color: "#9a9aa3" }}>{ready ? c.which : ""}</span>
           </div>
-          <div className="g" style={{ ...glassCard, flex: 1, padding: "4px 18px", display: "flex", flexDirection: "column" }}>
+          <div className="g" style={{ ...glassCard, flex: 1, padding: "4px 18px", display: "flex", flexDirection: "column", visibility: ready ? "visible" : "hidden" }}>
             <div style={{ padding: "16px 0", borderBottom: "1px solid rgba(255,255,255,.07)", display: "flex", flexDirection: "column", gap: "6px" }}>
               <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Answer</span>
-              <span style={{ fontSize: "26px", fontWeight: 500, letterSpacing: "-0.01em", color: "#FFCB3D" }}>
-                Likely manipulated
+              <span style={{ fontSize: "26px", fontWeight: 500, letterSpacing: "-0.01em", color: c.answerColor }}>
+                {c.answer}
               </span>
               <span style={{ fontSize: "12px", color: "#9a9aa3" }}>
-                Likelihood is 0.90 or more, and a second test agrees.
+                {c.reason}
               </span>
             </div>
             <div style={{ padding: "16px 0", borderBottom: "1px solid rgba(255,255,255,.07)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px" }}>
               <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                 <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Likelihood</span>
-                <span style={{ fontSize: "26px", fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>0.94</span>
+                <span style={{ fontSize: "26px", fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>{formatLikelihood(c.likelihood)}</span>
                 <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Started at 0.50</span>
               </div>
               <svg
                 viewBox="0 0 150 56"
                 role="img"
-                aria-label="Likelihood rose from 0.50 to 0.94 after the photo test and stayed there"
+                aria-label={c.chart.label}
                 style={{ width: "150px", height: "56px", flex: "none" }}
               >
                 <path d="M4 30H146" stroke="rgba(255,255,255,.12)" strokeDasharray="3 4" />
-                <path d="M4 30H50L62 8H140V52H4z" fill="rgba(255,194,26,.14)" />
-                <path d="M4 30H50L62 8H140" fill="none" stroke="#FFCB3D" strokeWidth="2" strokeLinejoin="round" />
-                <circle cx="140" cy="8" r="4" fill="#FFCB3D" />
+                <path d={c.chart.fill} fill="rgba(255,194,26,.14)" />
+                <path d={c.chart.line} fill="none" stroke="#FFCB3D" strokeWidth="2" strokeLinejoin="round" />
+                <circle cx={c.chart.end.x} cy={c.chart.end.y} r="4" fill="#FFCB3D" />
               </svg>
             </div>
             <div style={{ padding: "16px 0", display: "flex", flexDirection: "column", gap: "6px" }}>
               <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Tests run</span>
               <span style={{ fontSize: "26px", fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>
-                3 <span style={{ fontSize: "14px", color: "#9a9aa3", fontWeight: 400 }}>in 2.1 s</span>
+                {c.testsRun} <span style={{ fontSize: "14px", color: "#9a9aa3", fontWeight: 400 }}>{c.testsTime}</span>
               </span>
               <span style={{ fontSize: "12px", color: "#9a9aa3" }}>
-                Quality check, photo test, stability test
+                {c.testNames}
               </span>
             </div>
           </div>
@@ -156,9 +281,9 @@ export default function DashboardPage() {
         <section style={{ flex: "1 1 280px", minWidth: 0, display: "flex", flexDirection: "column", gap: "12px" }}>
           <h2 style={{ margin: 0, fontSize: "19px", fontWeight: 500 }}>Other info</h2>
           <div className="g" style={{ ...glassCard, padding: "16px 18px", display: "flex", flexDirection: "column", gap: "6px" }}>
-            <span style={{ fontSize: "12px", color: "#9a9aa3" }}>File fingerprint (SHA-256), sample</span>
+            <span style={{ fontSize: "12px", color: "#9a9aa3" }}>{ready ? c.fingerprintLabel : ""}</span>
             <span style={{ fontFamily: "var(--font-geist-mono), 'Geist Mono', ui-monospace, monospace", fontSize: "15px", fontWeight: 500, overflowWrap: "anywhere" }}>
-              9f2c41d8…b07e3a15
+              {ready ? c.fingerprint : ""}
             </span>
             <span style={{ fontSize: "12px", color: "#9a9aa3" }}>
               Shows whether the file changed. The file is not kept.
@@ -240,24 +365,18 @@ export default function DashboardPage() {
         <div style={{ display: tab === "log" ? "flex" : "none", flexDirection: "column", gap: "20px" }}>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "10px" }}>
             <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 500 }}>How the agent reached this answer</h3>
-            <span style={{ fontSize: "13px", color: "#9a9aa3" }}>Sample</span>
+            {ready && c.sample ? <span style={{ fontSize: "13px", color: "#9a9aa3" }}>{c.sample}</span> : null}
           </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "14px" }}>
-            <div className="s" style={{ flex: "1 1 170px", display: "flex", flexDirection: "column", gap: "8px", borderTop: "3px solid #6f6f78", paddingTop: "12px" }}>
-              <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Quality check</span>
-              <span style={{ fontWeight: 500 }}>Clear enough to test</span>
-            </div>
-            <div className="s" style={{ flex: "1 1 170px", display: "flex", flexDirection: "column", gap: "8px", borderTop: "3px solid #FFC21A", paddingTop: "12px" }}>
-              <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Photo test</span>
-              <span style={{ fontWeight: 500 }}>0.96 chance of AI-made</span>
-            </div>
-            <div className="s" style={{ flex: "1 1 170px", display: "flex", flexDirection: "column", gap: "8px", borderTop: "3px solid #FFC940", paddingTop: "12px" }}>
-              <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Stability test</span>
-              <span style={{ fontWeight: 500 }}>0.91, the sign held</span>
-            </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "14px", visibility: ready ? "visible" : "hidden" }}>
+            {c.steps.map((step) => (
+              <div key={step.n} className="s" style={{ flex: "1 1 170px", display: "flex", flexDirection: "column", gap: "8px", borderTop: `3px solid ${step.border}`, paddingTop: "12px" }}>
+                <span style={{ fontSize: "12px", color: "#9a9aa3" }}>{step.name}</span>
+                <span style={{ fontWeight: 500 }}>{step.card}</span>
+              </div>
+            ))}
             <div className="s" style={{ flex: "1 1 170px", display: "flex", flexDirection: "column", gap: "8px", borderTop: "3px solid #ffffff", paddingTop: "12px" }}>
               <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Next step</span>
-              <span style={{ fontWeight: 500 }}>Ask the sender for the original file</span>
+              <span style={{ fontWeight: 500 }}>{c.nextStep}</span>
             </div>
           </div>
           <div style={{ overflowX: "auto", borderRadius: "14px", border: "1px solid rgba(255,255,255,.07)", background: "rgba(255,255,255,.03)" }}>
@@ -272,37 +391,23 @@ export default function DashboardPage() {
                   <th scope="col" style={{ width: "10%" }}>Time</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody style={{ visibility: ready ? "visible" : "hidden" }}>
+                {c.steps.map((step) => (
+                  <tr key={step.n}>
+                    <td style={{ color: "#9a9aa3" }}>{step.n}</td>
+                    <th scope="row">{step.name}</th>
+                    <td>{step.result}</td>
+                    <td style={{ color: "#c9c9cf" }}>{step.why}</td>
+                    <td style={{ fontVariantNumeric: "tabular-nums", ...high(step.likelihood) }}>{formatLikelihood(step.likelihood)}</td>
+                    <td style={{ fontVariantNumeric: "tabular-nums" }}>{step.time}</td>
+                  </tr>
+                ))}
                 <tr>
-                  <td style={{ color: "#9a9aa3" }}>1</td>
-                  <th scope="row">Quality check</th>
-                  <td>Clear enough to test</td>
-                  <td style={{ color: "#c9c9cf" }}>A blurry photo cannot be judged</td>
-                  <td style={{ fontVariantNumeric: "tabular-nums" }}>0.50</td>
-                  <td style={{ fontVariantNumeric: "tabular-nums" }}>0.2 s</td>
-                </tr>
-                <tr>
-                  <td style={{ color: "#9a9aa3" }}>2</td>
-                  <th scope="row">Photo test</th>
-                  <td>0.96 chance of AI-made</td>
-                  <td style={{ color: "#c9c9cf" }}>The most useful test left</td>
-                  <td style={{ fontVariantNumeric: "tabular-nums", color: "#FFCB3D" }}>0.94</td>
-                  <td style={{ fontVariantNumeric: "tabular-nums" }}>1.4 s</td>
-                </tr>
-                <tr>
-                  <td style={{ color: "#9a9aa3" }}>3</td>
-                  <th scope="row">Stability test</th>
-                  <td>0.91 after a small change</td>
-                  <td style={{ color: "#c9c9cf" }}>A second test must agree</td>
-                  <td style={{ fontVariantNumeric: "tabular-nums", color: "#FFCB3D" }}>0.94</td>
-                  <td style={{ fontVariantNumeric: "tabular-nums" }}>0.5 s</td>
-                </tr>
-                <tr>
-                  <td style={{ color: "#9a9aa3" }}>4</td>
+                  <td style={{ color: "#9a9aa3" }}>{c.steps.length + 1}</td>
                   <th scope="row">Stop</th>
-                  <td style={{ color: "#FFCB3D" }}>Likely manipulated</td>
-                  <td style={{ color: "#c9c9cf" }}>A rule gave an answer</td>
-                  <td style={{ fontVariantNumeric: "tabular-nums", color: "#FFCB3D" }}>0.94</td>
+                  <td style={{ color: c.answerColor }}>{c.answer}</td>
+                  <td style={{ color: "#c9c9cf" }}>{c.stopWhy}</td>
+                  <td style={{ fontVariantNumeric: "tabular-nums", ...high(c.likelihood) }}>{formatLikelihood(c.likelihood)}</td>
                   <td><br /></td>
                 </tr>
               </tbody>

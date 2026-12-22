@@ -1,4 +1,9 @@
+"use client";
+
 import { WebsiteShell } from "@/components/WebsiteShell";
+import { phaseLabel, useCheckerCall } from "@/lib/callChecker";
+import { language } from "@/lib/settings";
+import { ANSWER_LABELS, isSample, translate } from "@dfd/engine";
 
 const glassCard = {
   borderRadius: "16px",
@@ -13,7 +18,27 @@ const glassCard = {
   gap: "10px",
 };
 
+// Pavan's "Copy link" button. The call buttons next to it use the same style.
+const ctaButton = {
+  padding: "12px 18px",
+  borderRadius: "999px",
+  fontWeight: 500,
+  fontSize: "13px",
+  minHeight: "20px",
+  background: "#ffffff",
+  color: "#070707",
+  border: 0,
+};
+
 export default function CheckPersonPage() {
+  // The checker's side of the live check: the room, the other person's video, the face and hand tracker on this
+  // device, and the likelihood after each move. Every live result is a sample until the limits are fitted.
+  const c = useCheckerCall();
+  const sample = () => translate("Sample", language());
+  const result = c.result;
+  // Pavan's text in the tracking box, shown only while there is no video under it.
+  const faceText = c.problem ? c.problem : c.hasVideo ? null : "The other person's face is tracked here";
+
   return (
     <WebsiteShell active="check-person">
       <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
@@ -34,7 +59,7 @@ export default function CheckPersonPage() {
           <span style={{ color: "#9a9aa3", fontSize: "14px" }}>On a live call, through our link</span>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-          {["Not built yet", "No results measured yet"].map((label) => (
+          {[phaseLabel(c.phase, c.running), "No results measured yet"].map((label) => (
             <span
               key={label}
               className="chip"
@@ -73,59 +98,106 @@ export default function CheckPersonPage() {
               boxSizing: "border-box",
             }}
           >
+            {/* The other person's video. Muted: the tracker reads its frames, and the sound plays below. */}
+            <video
+              ref={c.videoRef}
+              autoPlay
+              playsInline
+              muted
+              style={{
+                display: c.hasVideo ? "block" : "none",
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                borderRadius: "20px",
+              }}
+            />
+            <audio ref={c.audioRef} autoPlay />
             <div style={{ position: "relative", width: "38%", aspectRatio: "3 / 4", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
               <span aria-hidden="true" style={{ position: "absolute", top: 0, left: 0, width: "34px", height: "34px", borderTop: "1.5px solid #ffffff", borderLeft: "1.5px solid #ffffff" }} />
               <span aria-hidden="true" style={{ position: "absolute", top: 0, right: 0, width: "34px", height: "34px", borderTop: "1.5px solid #ffffff", borderRight: "1.5px solid #ffffff" }} />
               <span aria-hidden="true" style={{ position: "absolute", bottom: 0, left: 0, width: "34px", height: "34px", borderBottom: "1.5px solid #ffffff", borderLeft: "1.5px solid #ffffff" }} />
               <span aria-hidden="true" style={{ position: "absolute", bottom: 0, right: 0, width: "34px", height: "34px", borderBottom: "1.5px solid #ffffff", borderRight: "1.5px solid #ffffff" }} />
-              <span style={{ fontSize: "13px", color: "#c9c9cf", padding: "12px" }}>
-                The other person&apos;s face is tracked here
-              </span>
+              {faceText && (
+                <span style={{ fontSize: "13px", color: "#c9c9cf", padding: "12px" }}>
+                  {faceText}
+                </span>
+              )}
             </div>
           </div>
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: "14px", alignItems: "stretch" }}>
-            <div className="s" style={{ flex: "1 1 170px", display: "flex", flexDirection: "column", gap: "8px", borderTop: "3px solid #6f6f78", paddingTop: "12px" }}>
-              <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Step 1</span>
-              <span style={{ fontWeight: 500 }}>Turn your head left and right</span>
+            <div className="s" style={{ flex: "1 1 170px", display: "flex", flexDirection: "column", gap: "8px", borderTop: `3px solid ${c.activeMove === "live_turn" ? "#ffffff" : "#6f6f78"}`, paddingTop: "12px" }}>
+              <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Step 1{c.moves.live_turn.sample ? ` \u00b7 ${sample()}` : ""}</span>
+              <span style={{ fontWeight: 500 }}>{c.moves.live_turn.finding ?? "Turn your head left and right"}</span>
             </div>
-            <div className="s" style={{ flex: "1 1 170px", display: "flex", flexDirection: "column", gap: "8px", borderTop: "3px solid #6f6f78", paddingTop: "12px" }}>
-              <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Step 2</span>
-              <span style={{ fontWeight: 500 }}>Pass a hand across your face</span>
+            <div className="s" style={{ flex: "1 1 170px", display: "flex", flexDirection: "column", gap: "8px", borderTop: `3px solid ${c.activeMove === "live_hand" ? "#ffffff" : "#6f6f78"}`, paddingTop: "12px" }}>
+              <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Step 2{c.moves.live_hand.sample ? ` \u00b7 ${sample()}` : ""}</span>
+              <span style={{ fontWeight: 500 }}>{c.moves.live_hand.finding ?? "Pass a hand across your face"}</span>
             </div>
             <div className="s" style={{ flex: "1 1 170px", display: "flex", flexDirection: "column", gap: "8px", borderTop: "3px solid #ffffff", paddingTop: "12px" }}>
-              <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Likelihood after each step</span>
-              <span style={{ fontWeight: 500 }}>No result yet</span>
+              <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Likelihood after each step{c.likelihoodSample ? ` \u00b7 ${sample()}` : ""}</span>
+              <span style={{ fontWeight: 500 }}>{c.likelihood === null ? "No result yet" : `${Math.round(c.likelihood * 100)}%`}</span>
             </div>
           </div>
         </div>
 
         <div style={{ flex: "1 1 300px", minWidth: 0, display: "flex", flexDirection: "column", gap: "14px" }}>
+          {c.running && (
+            // What the other person is being asked now, in this screen's language.
+            <div className="g" style={glassCard}>
+              <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Asking them now</span>
+              <span style={{ fontSize: "22px", fontWeight: 500, letterSpacing: "-0.01em" }}>
+                {c.instruction ?? "Getting ready"}
+              </span>
+            </div>
+          )}
+          {!c.running && result && (
+            // The finished live check. Saved on this device with saveReport (no video, no frames).
+            <div className="g" style={glassCard}>
+              <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Result{isSample(result) ? ` \u00b7 ${sample()}` : ""}</span>
+              <span style={{ fontSize: "22px", fontWeight: 500, letterSpacing: "-0.01em" }}>
+                {translate(ANSWER_LABELS[result.answer], language())}
+              </span>
+              <span style={{ fontSize: "13px", color: "#c9c9cf" }}>{result.reason}</span>
+              <span style={{ fontSize: "13px", color: "#c9c9cf" }}>{result.nextStep}</span>
+            </div>
+          )}
           <div className="g" style={glassCard}>
             <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Your link</span>
             <span style={{ fontFamily: "var(--font-geist-mono), 'Geist Mono', ui-monospace, monospace", fontSize: "15px", overflowWrap: "anywhere" }}>
-              [YOUR LINK]
+              {c.link}
             </span>
             <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
               Send it to the person you want to check. They open it in their browser.
             </span>
-            <button
-              type="button"
-              className="cta"
-              style={{
-                alignSelf: "flex-start",
-                padding: "12px 18px",
-                borderRadius: "999px",
-                fontWeight: 500,
-                fontSize: "13px",
-                minHeight: "20px",
-                background: "#ffffff",
-                color: "#070707",
-                border: 0,
-              }}
-            >
-              Copy link
-            </button>
+            <div style={{ alignSelf: "flex-start", display: "flex", flexWrap: "wrap", gap: "10px" }}>
+              <button type="button" className="cta" onClick={() => void c.copyLink()} style={ctaButton}>
+                {c.copied === "yes" ? "Copied" : c.copied === "failed" ? "Could not copy" : "Copy link"}
+              </button>
+              {!c.inCall && (
+                <button type="button" className="cta" onClick={() => void c.startCall()} style={ctaButton}>
+                  Start the call
+                </button>
+              )}
+              {c.phase === "connected" && (
+                <button
+                  type="button"
+                  className="cta"
+                  onClick={() => (c.running ? c.stopCheck() : void c.startCheck())}
+                  style={ctaButton}
+                >
+                  {c.running ? "Stop the check" : "Start the check"}
+                </button>
+              )}
+              {c.inCall && (
+                <button type="button" className="cta" onClick={c.hangUp} style={ctaButton}>
+                  Hang up
+                </button>
+              )}
+            </div>
           </div>
           <div className="g" style={glassCard}>
             <span style={{ fontSize: "16px", fontWeight: 500, color: "#f4f4f5", letterSpacing: "-0.01em" }}>

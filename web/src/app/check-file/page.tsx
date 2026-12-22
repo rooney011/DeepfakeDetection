@@ -1,4 +1,9 @@
+"use client";
+
 import { WebsiteShell } from "@/components/WebsiteShell";
+import { FILE_ACCEPT } from "@/lib/fileCheck";
+import { SERVER_PILLS, checkingTitle, useFileCheck } from "@/lib/fileCheckState";
+import { useRef } from "react";
 
 const glassCard = {
   borderRadius: "16px",
@@ -13,7 +18,15 @@ const glassCard = {
   gap: "10px",
 };
 
+/** A finished check opens on the Reports page. */
+const reportPage = (id: string) => `/reports?id=${encodeURIComponent(id)}`;
+
 export default function CheckFilePage() {
+  const check = useFileCheck(reportPage);
+  const picker = useRef<HTMLInputElement>(null);
+  const voicePill = SERVER_PILLS[check.server.voice];
+  const videoPill = SERVER_PILLS[check.server.video];
+
   return (
     <WebsiteShell active="check-file">
       <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
@@ -39,6 +52,11 @@ export default function CheckFilePage() {
         <div style={{ flex: "2 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: "14px" }}>
           <div
             className="g"
+            onDragOver={(event) => event.preventDefault()}
+            onDrop={(event) => {
+              event.preventDefault();
+              check.start(event.dataTransfer.files[0]);
+            }}
             style={{
               borderRadius: "20px",
               border: "1.5px dashed rgba(255,255,255,.3)",
@@ -54,13 +72,29 @@ export default function CheckFilePage() {
             <svg className="ico" viewBox="0 0 24 24" aria-hidden="true" style={{ width: "36px", height: "36px" }}>
               <path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
             </svg>
-            <span style={{ fontSize: "20px", fontWeight: 500 }}>Drop a photo, voice note or short video</span>
-            <span style={{ fontSize: "13px", color: "#c9c9cf", maxWidth: "46ch" }}>
-              A photo is tested on this phone. Nothing is uploaded and the file is not kept.
+            <span style={{ fontSize: "20px", fontWeight: 500 }}>
+              {check.running && check.kind ? checkingTitle(check.kind) : "Drop a photo, voice note or short video"}
             </span>
+            <span aria-live="polite" style={{ fontSize: "13px", color: "#c9c9cf", maxWidth: "46ch" }}>
+              {check.line ??
+                (check.consent
+                  ? "A photo is tested on this phone first. With your consent, a photo with a face, a voice note or a video also goes to our server, which deletes it after the test."
+                  : "A photo is tested on this phone. Nothing is uploaded and the file is not kept.")}
+            </span>
+            <input
+              ref={picker}
+              type="file"
+              accept={FILE_ACCEPT}
+              hidden
+              onChange={(event) => {
+                check.start(event.target.files?.[0]);
+                event.target.value = ""; // the same file can be picked again
+              }}
+            />
             <button
               type="button"
               className="cta"
+              onClick={() => (check.running ? check.stop() : picker.current?.click())}
               style={{
                 padding: "12px 22px",
                 borderRadius: "999px",
@@ -71,7 +105,7 @@ export default function CheckFilePage() {
                 border: 0,
               }}
             >
-              Choose a file
+              {check.running ? "Stop the check" : "Choose a file"}
             </button>
           </div>
 
@@ -80,6 +114,9 @@ export default function CheckFilePage() {
               <input
                 id="consent"
                 type="checkbox"
+                checked={check.consent}
+                disabled={check.running}
+                onChange={(event) => check.setConsent(event.target.checked)}
                 style={{ width: "20px", height: "20px", margin: "2px 0 0", accentColor: "#FFC21A", flex: "none" }}
               />
               <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
@@ -108,15 +145,15 @@ export default function CheckFilePage() {
             </span>
           </div>
           <div className="g" style={glassCard}>
-            <span style={{ alignSelf: "flex-start", padding: "5px 12px", borderRadius: "999px", border: "1px solid #FFC940", color: "#FFC940", fontSize: "12px" }}>
-              Not connected
+            <span style={{ alignSelf: "flex-start", padding: "5px 12px", borderRadius: "999px", border: `1px solid ${voicePill.color}`, color: voicePill.color, fontSize: "12px" }}>
+              {voicePill.text}
             </span>
             <span style={{ fontSize: "18px", fontWeight: 500, color: "#f4f4f5", letterSpacing: "-0.01em" }}>Voice note</span>
             <span style={{ fontSize: "13px", color: "#c9c9cf" }}>Clips of 2 to 60 seconds. Needs the server.</span>
           </div>
           <div className="g" style={glassCard}>
-            <span style={{ alignSelf: "flex-start", padding: "5px 12px", borderRadius: "999px", border: "1px solid #9a9aa3", color: "#9a9aa3", fontSize: "12px" }}>
-              Not started
+            <span style={{ alignSelf: "flex-start", padding: "5px 12px", borderRadius: "999px", border: `1px solid ${videoPill.color}`, color: videoPill.color, fontSize: "12px" }}>
+              {videoPill.text}
             </span>
             <span style={{ fontSize: "18px", fontWeight: 500, color: "#f4f4f5", letterSpacing: "-0.01em" }}>Short video</span>
             <span style={{ fontSize: "13px", color: "#c9c9cf" }}>

@@ -1,4 +1,40 @@
+"use client";
+
 import { WebsiteShell } from "@/components/WebsiteShell";
+import { ANSWER_LABELS, thresholds } from "@dfd/engine";
+
+// The answers and their limits come from the engine, so this page always says what the engine does.
+const likelyMin = thresholds.ANSWER.likelyManipulatedMin.toFixed(2);
+const noSignMax = thresholds.ANSWER.noSignMax.toFixed(2);
+
+// What each test can and cannot do today (CLAUDE.md sections 1, 8 and 9). Update it when a model is tuned.
+const MODELS = [
+  {
+    name: "Photo test",
+    where: "On this phone",
+    about: "Finds photos made fully by AI. It is not a face-swap detector, and it was tuned on everyday scenes, not faces. Runs offline after your first visit.",
+  },
+  {
+    name: "Stability test",
+    where: "On this phone",
+    about: "Checks the photo again after a small change. If the answer flips, the photo sign is ignored.",
+  },
+  {
+    name: "Face-swap test",
+    where: "Our server, only if you agree",
+    about: "Not yet tuned on our own cameras and faces, so it gives a weak sign at most.",
+  },
+  {
+    name: "Voice test",
+    where: "Our server, only if you agree",
+    about: "Its score is not yet fitted on our own recordings. Clips must be 2 to 60 seconds long.",
+  },
+  {
+    name: "Live check",
+    where: "On this phone, during a call",
+    about: "Watches the other person's face and hand on your phone. Its results show Sample until it is fitted on our own recordings.",
+  },
+] as const;
 
 const glassCard = {
   borderRadius: "16px",
@@ -41,17 +77,17 @@ export default function HelpPage() {
       <div style={{ display: "flex", flexWrap: "wrap", gap: "14px", alignItems: "stretch" }}>
         <div className="g" style={{ ...glassCard, flex: "1 1 220px" }}>
           <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Answer 1</span>
-          <span style={{ fontSize: "18px", fontWeight: 500, color: "#FFCB3D", letterSpacing: "-0.01em" }}>Likely manipulated</span>
-          <span style={{ fontSize: "13px", color: "#c9c9cf" }}>Likelihood is 0.90 or more, and a second test agrees.</span>
+          <span style={{ fontSize: "18px", fontWeight: 500, color: "#FFCB3D", letterSpacing: "-0.01em" }}>{ANSWER_LABELS.likely_manipulated}</span>
+          <span style={{ fontSize: "13px", color: "#c9c9cf" }}>Likelihood is {likelyMin} or more, and a second test agrees.</span>
         </div>
         <div className="g" style={{ ...glassCard, flex: "1 1 220px" }}>
           <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Answer 2</span>
-          <span style={{ fontSize: "18px", fontWeight: 500, color: "#0BEBE9", letterSpacing: "-0.01em" }}>No sign of manipulation found</span>
-          <span style={{ fontSize: "13px", color: "#c9c9cf" }}>Every test that applies was run, and likelihood is 0.10 or less.</span>
+          <span style={{ fontSize: "18px", fontWeight: 500, color: "#0BEBE9", letterSpacing: "-0.01em" }}>{ANSWER_LABELS.no_sign_found}</span>
+          <span style={{ fontSize: "13px", color: "#c9c9cf" }}>Every test that applies was run, and likelihood is {noSignMax} or less.</span>
         </div>
         <div className="g" style={{ ...glassCard, flex: "1 1 220px" }}>
           <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Answer 3</span>
-          <span style={{ fontSize: "18px", fontWeight: 500, color: "#f4f4f5", letterSpacing: "-0.01em" }}>Inconclusive</span>
+          <span style={{ fontSize: "18px", fontWeight: 500, color: "#f4f4f5", letterSpacing: "-0.01em" }}>{ANSWER_LABELS.inconclusive}</span>
           <span style={{ fontSize: "13px", color: "#c9c9cf" }}>Everything else. It always comes with a reason and a next step.</span>
         </div>
       </div>
@@ -63,7 +99,7 @@ export default function HelpPage() {
         <div className="g" style={{ ...glassCard, flex: "1 1 320px" }}>
           <span style={{ fontSize: "16px", fontWeight: 500, color: "#f4f4f5", letterSpacing: "-0.01em" }}>Can it tell me a photo is real?</span>
           <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
-            No. No test can prove that. The best answer is &quot;No sign of manipulation found&quot;.
+            No. No test can prove that. The best answer is &quot;{ANSWER_LABELS.no_sign_found}&quot;.
           </span>
         </div>
         <div className="g" style={{ ...glassCard, flex: "1 1 320px" }}>
@@ -126,6 +162,21 @@ export default function HelpPage() {
             We cannot listen to normal phone calls or WhatsApp calls. The live check works only through our own link.
           </span>
         </div>
+      </div>
+
+      {/* The nav's "Models" and the phone's More screen link here: there is no separate models page. */}
+      <div id="models" style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "10px" }}>
+        <h2 style={{ margin: 0, fontSize: "19px", fontWeight: 500 }}>Models</h2>
+        <span style={{ color: "#9a9aa3", fontSize: "14px" }}>What each one can and cannot do</span>
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "14px", alignItems: "stretch" }}>
+        {MODELS.map((model) => (
+          <div key={model.name} className="g" style={{ ...glassCard, flex: "1 1 260px" }}>
+            <span style={{ fontSize: "12px", color: "#9a9aa3" }}>{model.where}</span>
+            <span style={{ fontSize: "16px", fontWeight: 500, color: "#f4f4f5", letterSpacing: "-0.01em" }}>{model.name}</span>
+            <span style={{ fontSize: "13px", color: "#c9c9cf" }}>{model.about}</span>
+          </div>
+        ))}
       </div>
     </WebsiteShell>
   );

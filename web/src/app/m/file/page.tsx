@@ -1,5 +1,9 @@
+"use client";
+
 import { MobileShell } from "@/components/MobileShell";
-import Link from "next/link";
+import { FILE_ACCEPT } from "@/lib/fileCheck";
+import { SERVER_PILLS, checkingTitle, useFileCheck } from "@/lib/fileCheckState";
+import { useRef, type ChangeEvent } from "react";
 
 const mobileCard = {
   borderRadius: "18px",
@@ -14,7 +18,20 @@ const mobileCard = {
   gap: "8px",
 };
 
+/** A finished check opens on the result screen. */
+const resultPage = (id: string) => `/m/result?id=${encodeURIComponent(id)}`;
+
 export default function MobileFilePage() {
+  const check = useFileCheck(resultPage);
+  const picker = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const voicePill = SERVER_PILLS[check.server.voice];
+  const videoPill = SERVER_PILLS[check.server.video];
+  const pick = (event: ChangeEvent<HTMLInputElement>) => {
+    check.start(event.target.files?.[0]);
+    event.target.value = ""; // the same file can be picked again
+  };
+
   return (
     <MobileShell active="file">
       <main id="top" style={{ flex: 1, minHeight: 0, padding: "20px 20px 16px", display: "flex", flexDirection: "column", gap: "14px" }}>
@@ -27,6 +44,11 @@ export default function MobileFilePage() {
 
         <div
           className="g"
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => {
+            event.preventDefault();
+            check.start(event.dataTransfer.files[0]);
+          }}
           style={{
             borderRadius: "20px",
             border: "1.5px dashed rgba(255,255,255,.32)",
@@ -42,14 +64,22 @@ export default function MobileFilePage() {
           <svg className="ico" viewBox="0 0 24 24" aria-hidden="true" style={{ width: "30px", height: "30px" }}>
             <path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
           </svg>
-          <span style={{ fontSize: "18px", fontWeight: 500 }}>Choose a photo, voice note or short video</span>
-          <span style={{ fontSize: "13px", color: "#c9c9cf" }}>
-            A photo is tested on this phone. Nothing is uploaded and the file is not kept.
+          <span style={{ fontSize: "18px", fontWeight: 500 }}>
+            {check.running && check.kind ? checkingTitle(check.kind) : "Choose a photo, voice note or short video"}
           </span>
+          <span aria-live="polite" style={{ fontSize: "13px", color: "#c9c9cf" }}>
+            {check.line ??
+              (check.consent
+                ? "A photo is tested on this phone first. With your consent, a photo with a face, a voice note or a video also goes to our server, which deletes it after the test."
+                : "A photo is tested on this phone. Nothing is uploaded and the file is not kept.")}
+          </span>
+          <input ref={picker} type="file" accept={FILE_ACCEPT} hidden onChange={pick} />
+          <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={pick} />
           <div style={{ display: "flex", gap: "10px", alignSelf: "stretch", marginTop: "4px" }}>
-            <Link
+            <button
+              type="button"
               className="cta"
-              href="/m/result"
+              onClick={() => (check.running ? check.stop() : picker.current?.click())}
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -65,11 +95,13 @@ export default function MobileFilePage() {
                 flex: 1,
               }}
             >
-              Choose a file
-            </Link>
+              {check.running ? "Stop the check" : "Choose a file"}
+            </button>
             <button
               type="button"
               className="cta"
+              disabled={check.running}
+              onClick={() => camera.current?.click()}
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -92,7 +124,14 @@ export default function MobileFilePage() {
 
         <div style={mobileCard}>
           <div style={{ display: "flex", gap: "12px", alignItems: "flex-start", padding: 0 }}>
-            <input id="m-consent" type="checkbox" style={{ width: "22px", height: "22px", margin: 0, accentColor: "#FFC21A", flex: "none" }} />
+            <input
+              id="m-consent"
+              type="checkbox"
+              checked={check.consent}
+              disabled={check.running}
+              onChange={(event) => check.setConsent(event.target.checked)}
+              style={{ width: "22px", height: "22px", margin: 0, accentColor: "#FFC21A", flex: "none" }}
+            />
             <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
               <label htmlFor="m-consent" style={{ fontWeight: 500 }}>
                 Also send it to our server for face and voice tests
@@ -114,14 +153,14 @@ export default function MobileFilePage() {
           </div>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", padding: "10px 0", borderBottom: "1px solid rgba(255,255,255,.08)" }}>
             <span style={{ fontWeight: 500 }}>Voice note</span>
-            <span style={{ padding: "4px 10px", borderRadius: "999px", border: "1px solid #FFC940", color: "#FFC940", fontSize: "11px", whiteSpace: "nowrap", flex: "none" }}>
-              Not connected
+            <span style={{ padding: "4px 10px", borderRadius: "999px", border: `1px solid ${voicePill.color}`, color: voicePill.color, fontSize: "11px", whiteSpace: "nowrap", flex: "none" }}>
+              {voicePill.text}
             </span>
           </div>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", padding: "10px 0" }}>
             <span style={{ fontWeight: 500 }}>Short video</span>
-            <span style={{ padding: "4px 10px", borderRadius: "999px", border: "1px solid #9a9aa3", color: "#9a9aa3", fontSize: "11px", whiteSpace: "nowrap", flex: "none" }}>
-              Not started
+            <span style={{ padding: "4px 10px", borderRadius: "999px", border: `1px solid ${videoPill.color}`, color: videoPill.color, fontSize: "11px", whiteSpace: "nowrap", flex: "none" }}>
+              {videoPill.text}
             </span>
           </div>
         </div>

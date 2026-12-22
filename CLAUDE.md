@@ -33,7 +33,7 @@ Everything a new Claude Code session needs to know about this project. `BUILD.md
 | Live check analysis | Built in `engine/src/live/`: face and hand tracking, head turn from where the head rests, glitch counting, the hand move waits until the hand has left the face. The hand move counts only when the face is hidden (lost, or its picture changed) or glitches during the pass, so a hand found by mistake on a still face does not count (team decision, 22 Dec; limits measured on one synthetic clip, to fit on our recordings). Stops after the first move when no face is seen. Runs in Chromium on a still face. Not yet tried with a real person or a real hand. Results marked Sample until fitted on our recordings |
 | Live call between two browsers | Built in `engine/src/call/`: WebRTC through the server's room, instructions shown on the other person's screen (only our own sentences). Two headless browsers connected over HTTPS through the dev server and the real model server. Not tried on phones. Without a TURN server both devices must be on the same Wi-Fi |
 | Telugu and Hindi report text | Draft in `engine/src/i18n/`, every sentence covered. **Not yet checked by a native speaker**, including the three answer labels |
-| Website and app screens | Pavan's Next.js screens merged on 22 Dec (PR #1: 9 website and 8 phone screens in `web/`, builds and loads without errors). Being wired to the engine and server: file check, live call, caller check, settings, offline |
+| Website and app screens | Pavan's Next.js screens merged on 22 Dec (PR #1: 9 website and 8 phone screens in `web/`). Wired to the engine and server on 22 Dec (`web/src/lib/`): photo check in the browser with no upload, voice and video through the server only with consent, reports saved on the device, live call and live check through `/api` (WebSocket included), caller check with the engine's rules (the pop-up's number is removed from the address bar at once), settings, and a photo check in airplane mode after one online visit. Tested in headless desktop Chromium on a production build against the real model server. Not tried on a phone, over HTTPS, or on Vercel. The pages' own words (progress lines, labels) are English only. PDF and Share are not connected |
 | Android call pop-up | Built on GitHub Actions (`.github/workflows/android.yml`): download the APK from the run, then `adb install -r app-debug.apk`. Signed with the team debug key in `android/debug.keystore` (password "android", not a secret), so later builds install over earlier ones; the first install after 22 Dec 10 pm needs `adb uninstall app.callcheck` once. Same 1600 rule as the engine, with unit tests. Not yet tried on a phone |
 | Guide for Pavan | `docs/ENGINE.md`: how pages call the engine, files to serve, rules a page must keep. The call, face finder and `checkPhoto()` sections are still to be added |
 | Visual design | Drafts only, **nothing approved** (section 12) |
@@ -300,6 +300,9 @@ Packages export their TypeScript source directly, so the web app needs `transpil
 
 ```bash
 # web app (from the project folder). predev/prebuild copy the engine files into web/public/engine-files first.
+# Airplane mode needs the service worker, which runs only in a production build (next start), on localhost or HTTPS:
+#   cd web && NEXT_DIST_DIR=.next-test npx next build && NEXT_DIST_DIR=.next-test npx next start -p 3200
+# A build with its own NEXT_DIST_DIR rewrites web/tsconfig.json and web/next-env.d.ts: put them back before committing.
 npm run dev -w @dfd/web                    # http://localhost:3000, /api is passed to the model server on port 8000
 npm run dev -w @dfd/web -- --experimental-https -H 0.0.0.0   # https for phones on the same Wi-Fi
 npm run build -w @dfd/web
