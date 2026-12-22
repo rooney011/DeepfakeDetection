@@ -93,7 +93,7 @@ Photo model, re-tuned on 23 December 2026 on 5,144 photos and tested on 1,544 it
 - **The agent** is a small decision program in TypeScript, not a chatbot. It scores each test by how useful it would be right now, runs the best one, reads the result, and repeats until a rule gives an answer or no useful test is left.
 - **The evidence engine** starts at 50% and adds the evidence from each test. Picture and sound are scored separately, so a real face cannot hide a fake voice.
 - **The stability test** runs the photo model again after a tiny change to the photo. If the answer flips, the first sign is ignored. We test our own detector before we trust it.
-- **"Likely manipulated"** needs a likelihood of 0.90 or more and a second test that agrees. **"No sign of manipulation found"** needs every test that applies to have run, and a likelihood of 0.10 or less.
+- **"Likely manipulated"** needs a likelihood of 0.90 or more and a second test that agrees. The voice test has no second test, so a strong voice sign counts on its own, and the report says so. **"No sign of manipulation found"** needs every test that applies to have run, and a likelihood of 0.10 or less.
 - **Caller rules** are fixed: asking for an OTP, CVV, PIN, card number or to install an app means "Likely a scam". Correct details prove nothing, because some scammers already know them.
 - **Check what was said** is the one place an AI reads the evidence: Google's Gemini writes down the words and reads the web. Every such result is marked "Read by AI", shows its sources, and is kept apart from the manipulation answer.
 

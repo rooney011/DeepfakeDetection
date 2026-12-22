@@ -145,10 +145,9 @@ describe("inconclusive", () => {
     expect(d.cause).toBe("mixed");
   });
 
-  it("is the best a voice note can get on its own today, because voice has no second test yet", () => {
-    const d = decide({ ...photoInput([result("voice", 0.99)]), kind: "voice", consent: true });
+  it("is what a voice note gets for a weak or middling voice sign", () => {
+    const d = decide({ ...photoInput([result("voice", 0.7)]), kind: "voice", consent: true });
     expect(d.answer).toBe("inconclusive");
-    expect(d.cause).toBe("no_second_test");
   });
 });
 
@@ -239,5 +238,42 @@ describe("limits are inclusive, exactly as written", () => {
     expect(decide(photoInput([result("quality", null), result("photo", 0.101), result("origin", null)])).answer).toBe(
       "inconclusive",
     );
+  });
+});
+
+describe("a strong voice sign needs no second test (team decision, 23 Dec)", () => {
+  const voice = (probability: number, extra: Partial<TestResult> = {}): TestResult => ({ ...result("voice", probability), ...extra });
+
+  it("gives likely_manipulated for a voice note at 0.90 or more, and says no second test confirmed it", () => {
+    const d = decide({ ...photoInput([voice(0.95)]), kind: "voice", consent: true });
+    expect(d.answer).toBe("likely_manipulated");
+    expect(d.cause).toBe("one_strong_test");
+  });
+
+  it("does not for a voice sign below 0.90", () => {
+    const d = decide({ ...photoInput([voice(0.89)]), kind: "voice", consent: true });
+    expect(d.answer).toBe("inconclusive");
+  });
+
+  it("does not when the voice test failed or was skipped", () => {
+    const d = decide({ ...photoInput([voice(0.95, { status: "failed" })]), kind: "voice", consent: true });
+    expect(d.answer).not.toBe("likely_manipulated");
+  });
+
+  it("catches a video whose voice is strong even when the face test found nothing", () => {
+    const d = decide({ ...photoInput([voice(0.95), result("face_swap", 0.3)]), kind: "video", consent: true, hasFace: true });
+    expect(d.answer).toBe("likely_manipulated");
+    expect(d.cause).toBe("one_strong_test");
+  });
+
+  it("leaves photos alone: a strong photo sign still needs the stability test", () => {
+    const d = decide(photoInput([result("quality", null), result("photo", 0.99)]));
+    expect(d.answer).toBe("inconclusive");
+    expect(d.cause).toBe("no_second_test");
+  });
+
+  it("leaves the live check alone: one strong move is not enough", () => {
+    const d = decide({ ...photoInput([result("live_look", null), result("live_hand", 0.97)]), kind: "live" });
+    expect(d.answer).not.toBe("likely_manipulated");
   });
 });

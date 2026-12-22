@@ -155,7 +155,7 @@ A small policy, not a chatbot. Loop:
 Combine: start at 50%. Add the log-odds of each useful test, multiplied by its weight in `thresholds.ts`. Photo and stability look at the same thing, so stability only confirms or cancels the photo sign. It never adds its own evidence.
 
 ### Answers (starting rules)
-- `likely_manipulated`: likelihood 0.90 or more, **and** a second test agrees. For a photo, the stability test holding counts as the second test.
+- `likely_manipulated`: likelihood 0.90 or more, **and** a second test agrees. For a photo, the stability test holding counts as the second test. One exception (team decision, 23 Dec): a strong voice sign (0.90 or more) is enough on its own, because the voice test has no second test (`ANSWER.enoughAlone`); the reason then says no second test confirmed it.
 - `no_sign_found`: every test that applies was run, and likelihood is 0.10 or less. If the photo has a face and the server was refused, this answer is not allowed.
 - Everything else: `inconclusive`, with the reason and a next step.
 

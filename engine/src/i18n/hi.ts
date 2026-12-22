@@ -87,6 +87,8 @@ export const hi: Readonly<Record<string, string>> = {
     "जो टेस्ट काम आ सकता है, उसके लिए वीडियो को हमारे सर्वर पर भेजने की आपकी इजाज़त चाहिए।",
   "A test that could help needs your permission to send the call to our server.":
     "जो टेस्ट काम आ सकता है, उसके लिए कॉल को हमारे सर्वर पर भेजने की आपकी इजाज़त चाहिए।",
+  "The voice test found strong signs that this voice was made by AI. No second test could confirm it.":
+    "आवाज़ के टेस्ट में इस आवाज़ के AI से बने होने के मज़बूत निशान मिले। किसी दूसरे टेस्ट से यह पक्का नहीं हो पाया।",
   "One test found strong signs of manipulation, but no second test could confirm it.":
     "एक टेस्ट में छेड़छाड़ के मज़बूत निशान मिले, लेकिन किसी दूसरे टेस्ट से यह पक्का नहीं हो पाया।",
   "Some tests could not finish, so there is not enough to go on.":

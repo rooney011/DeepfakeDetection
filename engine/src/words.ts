@@ -57,6 +57,8 @@ export function reasonText(cause: Cause, kind: CheckKind, manipulation: Report["
   switch (cause) {
     case "confirmed":
       return confirmedReason[manipulation ?? "unknown"];
+    case "one_strong_test":
+      return "The voice test found strong signs that this voice was made by AI. No second test could confirm it.";
     case "all_clear":
       return "Every test that applies found no sign of manipulation. No test can prove that nothing was changed.";
     case "poor_quality":
@@ -83,6 +85,7 @@ export function reasonText(cause: Cause, kind: CheckKind, manipulation: Report["
 export function nextStepText(cause: Cause, kind: CheckKind): string {
   switch (cause) {
     case "confirmed":
+    case "one_strong_test":
       return kind === "live"
         ? "End the call. Do not send money or share anything. Contact the person on a number you already know."
         : "Do not forward it or act on it. Ask the sender where it came from.";

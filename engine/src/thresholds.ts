@@ -9,6 +9,11 @@ export const ANSWER = {
   likelyManipulatedMin: 0.9,
   /** ...and at least this many tests showing a fake sign. A photo's stability test holding counts as one. */
   agreeingTestsNeeded: 2,
+  /**
+   * Tests whose strong sign is enough on its own, because nothing else can agree with them (team decision, 23 Dec:
+   * the voice test has no second test). Photos keep the stability test, and a live check still needs two moves.
+   */
+  enoughAlone: ["voice"] as readonly TestId[],
   /** no_sign_found needs every test that applies to have run, and at most this likelihood. */
   noSignMax: 0.1,
 } as const;

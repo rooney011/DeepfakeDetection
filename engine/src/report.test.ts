@@ -60,7 +60,7 @@ describe("isSample", () => {
 describe("every sentence the engine can write", () => {
   const kinds: CheckKind[] = ["photo", "voice", "video", "live"];
   const causes: Cause[] = [
-    "confirmed", "all_clear", "poor_quality", "person_left", "instructions_not_followed", "needs_consent",
+    "confirmed", "one_strong_test", "all_clear", "poor_quality", "person_left", "instructions_not_followed", "needs_consent",
     "no_second_test", "tests_failed", "out_of_time", "nothing_ran", "mixed",
   ];
   const manipulations: Report["manipulation"][] = ["ai_made_image", "face_swap", "ai_voice", null];

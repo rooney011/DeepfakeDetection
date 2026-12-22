@@ -22,7 +22,7 @@ import { type Lang, canTranslate, translate, translateCaller, translateReport } 
 
 const KINDS = ["photo", "voice", "video", "live"] as const satisfies readonly words.CheckKind[];
 const CAUSES = [
-  "confirmed", "all_clear", "poor_quality", "person_left", "instructions_not_followed", "needs_consent",
+  "confirmed", "one_strong_test", "all_clear", "poor_quality", "person_left", "instructions_not_followed", "needs_consent",
   "no_second_test", "tests_failed", "out_of_time", "nothing_ran", "mixed",
 ] as const satisfies readonly Cause[];
 const MANIPULATIONS = ["ai_made_image", "face_swap", "ai_voice", null] as const satisfies readonly Report["manipulation"][];

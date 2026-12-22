@@ -153,7 +153,9 @@ describe("videoRunners", () => {
     expect(f.calls).toHaveLength(1);
     const second = await run();
     expect(second.steps.find((s) => s.test === "voice")?.result).toMatchObject({ status: "done", probability: 0.95 });
-    expect(second.steps.find((s) => s.test === "face_swap")?.result).toMatchObject({ status: "done", probability: 0.4 });
+    // A strong voice sign needs no second test (team decision, 23 Dec), so the agent stops before the face test.
+    expect(second.answer).toBe("likely_manipulated");
+    expect(second.steps.find((s) => s.test === "face_swap")).toBeUndefined();
     expect(f.calls).toHaveLength(2);
   });
 

@@ -3,7 +3,7 @@
 // until a rule gives an answer, no test is left, the time budget runs out, or the page stops it.
 
 import type { Report, Step, TestId, TestResult } from "@dfd/contract";
-import { decide, reachesManipulatedLimit } from "./answer";
+import { decide, manipulatedCause } from "./answer";
 import { callWords } from "./call/room";
 import { isPlainError } from "./errors";
 import { agreeingTests, channelLikelihood, combinedLikelihood, findResult, isUsable } from "./evidence";
@@ -148,9 +148,7 @@ export function usefulness(test: TestId, results: readonly TestResult[]): number
 
 function shouldStop(done: readonly TestResult[], kind: CheckKind): boolean {
   const gateFailed = done.some((r) => TESTS[r.id].gate && r.sign === "not_useful");
-  const confirmed =
-    reachesManipulatedLimit(combinedLikelihood(done, kind)) && agreeingTests(done).length >= ANSWER.agreeingTestsNeeded;
-  return gateFailed || confirmed;
+  return gateFailed || manipulatedCause(done, kind) !== null;
 }
 
 function applies(test: TestId, input: AgentInput, done: readonly TestResult[]): boolean {

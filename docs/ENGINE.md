@@ -799,7 +799,7 @@ export function example(): CallerResult {
 `ANSWER_LABELS` holds these words, so you do not need to type them again.
 
 When each answer is given (CLAUDE.md section 5), useful when you test your screens:
-- "Likely manipulated": a likelihood of 0.90 or more, and a second test agrees.
+- "Likely manipulated": a likelihood of 0.90 or more, and a second test agrees. A strong voice sign (0.90 or more) needs no second test; its reason reads "The voice test found strong signs that this voice was made by AI. No second test could confirm it."
 - "No sign of manipulation found": a likelihood of 0.10 or less, and every test that applies ran and gave a result. With a face, that includes the face-swap test.
 - Both limits include the edge: 0.90 and 0.10 themselves count, with an allowance of 0.000000001 for rounding.
 - Everything else is "Inconclusive".

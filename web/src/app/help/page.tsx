@@ -78,7 +78,7 @@ export default function HelpPage() {
         <div className="g" style={{ ...glassCard, flex: "1 1 220px" }}>
           <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Answer 1</span>
           <span style={{ fontSize: "18px", fontWeight: 500, color: "#FFCB3D", letterSpacing: "-0.01em" }}>{ANSWER_LABELS.likely_manipulated}</span>
-          <span style={{ fontSize: "13px", color: "#c9c9cf" }}>Likelihood is {likelyMin} or more, and a second test agrees.</span>
+          <span style={{ fontSize: "13px", color: "#c9c9cf" }}>Likelihood is {likelyMin} or more, and a second test agrees. A strong voice sign needs no second test.</span>
         </div>
         <div className="g" style={{ ...glassCard, flex: "1 1 220px" }}>
           <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Answer 2</span>

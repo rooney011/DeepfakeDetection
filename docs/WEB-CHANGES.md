@@ -164,3 +164,7 @@ Aneesh asked for these directly, so they were made without waiting for a design.
 ### Help page
 
 - The voice line now reads "Its score was fitted on our own voices on 23 Dec 2026. Two new clips were still not told apart. Clips must be 2 to 60 seconds long."
+
+### Rule words (23 December, 4:30 am)
+
+- `/check-file` and `/help`, the "Likely manipulated" answer card: the line now ends "…and a second test agrees. A strong voice sign needs no second test." (team decision by Aneesh: the voice test has no second test, so a strong voice sign now gives "Likely manipulated" on its own).

@@ -6,7 +6,8 @@ import { ANSWER, LIMIT_TOLERANCE, TESTS } from "./thresholds";
 
 /** Why the engine gave its answer. Picks the report's reason and next step. */
 export type Cause =
-  | "confirmed"                   // likely_manipulated
+  | "confirmed"                   // likely_manipulated: a second test agreed
+  | "one_strong_test"             // likely_manipulated: a strong sign from a test that has no second test (voice)
   | "all_clear"                   // no_sign_found
   | "poor_quality"                // the rest are inconclusive, most important first
   | "person_left"                 // live: the other person left the call before the check finished
@@ -51,13 +52,30 @@ export const reachesManipulatedLimit = (likelihood: number): boolean =>
 /** At or below the no_sign_found limit, allowing for rounding. */
 const withinNoSignLimit = (likelihood: number): boolean => likelihood <= ANSWER.noSignMax + LIMIT_TOLERANCE;
 
+/** A strong sign, at or above the limit, from a test that needs no second test (ANSWER.enoughAlone). */
+const strongAlone = (results: readonly TestResult[]): boolean =>
+  results.some(
+    (r) =>
+      ANSWER.enoughAlone.includes(r.id) &&
+      r.status === "done" &&
+      r.sign === "strong_fake" &&
+      r.probability !== null &&
+      reachesManipulatedLimit(r.probability),
+  );
+
+/** Which likely_manipulated rule the results meet, if any. The agent stops as soon as one does. */
+export function manipulatedCause(results: readonly TestResult[], kind: Kind): "confirmed" | "one_strong_test" | null {
+  if (!reachesManipulatedLimit(combinedLikelihood(results, kind))) return null;
+  if (agreeingTests(results).length >= ANSWER.agreeingTestsNeeded) return "confirmed";
+  return strongAlone(results) ? "one_strong_test" : null;
+}
+
 export function decide(input: DecideInput): Decision {
   const { kind, results, refused, notReached, hasFace, consent, timedOut, stopped = false, personLeft = false } = input;
   const likelihood = combinedLikelihood(results, kind);
 
-  if (reachesManipulatedLimit(likelihood) && agreeingTests(results).length >= ANSWER.agreeingTestsNeeded) {
-    return { answer: "likely_manipulated", likelihood, cause: "confirmed" };
-  }
+  const manipulated = manipulatedCause(results, kind);
+  if (manipulated) return { answer: "likely_manipulated", likelihood, cause: manipulated };
 
   const anyEvidence = contributions(results).length > 0;
   const everyTestRan =

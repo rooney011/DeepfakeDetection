@@ -84,6 +84,8 @@ export const te: Readonly<Record<string, string>> = {
     "ఉపయోగపడే ఒక టెస్ట్ కోసం వీడియోను మా సర్వర్‌కు పంపాలి. దానికి మీ అనుమతి కావాలి.",
   "A test that could help needs your permission to send the call to our server.":
     "ఉపయోగపడే ఒక టెస్ట్ కోసం కాల్‌ను మా సర్వర్‌కు పంపాలి. దానికి మీ అనుమతి కావాలి.",
+  "The voice test found strong signs that this voice was made by AI. No second test could confirm it.":
+    "వాయిస్ టెస్ట్‌లో ఈ గొంతు AI తో చేసినట్టు బలమైన ఆనవాళ్లు కనిపించాయి. రెండో టెస్ట్ ఏదీ దాన్ని ఖాయం చేయలేకపోయింది.",
   "One test found strong signs of manipulation, but no second test could confirm it.":
     "ఒక టెస్ట్‌లో మార్పులు చేసినట్టు బలమైన ఆనవాళ్లు కనిపించాయి, కానీ రెండో టెస్ట్ ఏదీ దాన్ని ఖాయం చేయలేకపోయింది.",
   "Some tests could not finish, so there is not enough to go on.":

@@ -133,7 +133,7 @@ A small decision policy in TypeScript, not a chatbot and not LangGraph.
 - Start at 50%. Add the log-odds of each useful test times its weight.
 - The stability test only confirms or cancels the photo sign. It is not separate evidence.
 - Picture and sound are scored separately, and the higher one is the likelihood, so a real face cannot hide a fake voice.
-- `likely_manipulated`: likelihood 0.90 or more **and** a second test agrees. For a photo, passing the stability test counts as the second.
+- `likely_manipulated`: likelihood 0.90 or more **and** a second test agrees. For a photo, passing the stability test counts as the second. **One exception (team decision, 23 Dec, Aneesh):** a strong voice sign (0.90 or more) is enough on its own in a voice note or a video, because the voice test has no second test. The reason then says "No second test could confirm it." Known cost: nothing guards against a false alarm of the voice test, and we have not measured how many real voices score 0.90 or more. Photos and the live check keep the second-test rule.
 - `no_sign_found`: every test that applies was run, and likelihood is 0.10 or less. Not allowed when a face is present and the face-swap test did not run (refused, failed or missing). A photo longer than 3:1 with no face found counts as having a face (team decision, 22 Dec: the face search is less sure on long screenshots).
 - Live check: if the other person leaves before the check ends, the answer is `inconclusive` and the reason treats it as a warning, as with a refusal (section 15). A dropped connection reads as a connection problem instead.
 - Everything else is `inconclusive`.
