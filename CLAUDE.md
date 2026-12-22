@@ -25,9 +25,12 @@ Everything a new Claude Code session needs to know about this project. `BUILD.md
 | Face-swap model | Run once on 32 sample faces, not tuned, not trustworthy yet |
 | Agent, evidence engine, caller rules, report in English | Ready and tested: `engine/`. Its limits are starting guesses, not yet fitted on our recordings |
 | Photo test in the browser | Works in desktop Chromium: preparation matches Python exactly, scores differ by up to 0.09 because the int8 model behaves differently on each runtime. Not yet tried on a phone |
+| Photo quality check | Blur is now judged by edge width, so smooth photos are no longer called "too blurred". Limits measured on 7 wallpapers and 3 public photos with simulated blur, not yet on phone photos |
+| Engine to server connection | Built in `engine/src/remote/`: face and voice tests, one request for a video, refuses without consent. Tested with a fake server and once against the local server. `server/run.sh` opens a public HTTPS address for phones; not yet run with a real tunnel |
+| Fitting tools | Built: `engine/scripts/fit-live.ts` (live check limits) and `server/scripts/fit_voice.py` (voice mapping). Tested on made-up numbers only: they wait for our recordings |
 | Model server | Built and running on the real weights. Voice: 3 of 4 example AI clips caught, 0 of 2 real clips flagged (the model's own training data, so an easy test), 6 to 8 s per clip on this laptop. Face: finds small faces too, about 2 s per photo, capped at a weak sign until tuned. Voice probability uses a placeholder mapping until fitted on our recordings |
 | Live check analysis | Built in `engine/src/live/`: face and hand tracking, head turn, glitch counting. Runs in Chromium on a still face. Not yet tried with a real person. Results marked Sample until fitted on our recordings |
-| Telugu and Hindi report text | Not started |
+| Telugu and Hindi report text | Draft in `engine/src/i18n/`, every sentence covered. **Not yet checked by a native speaker**, including the three answer labels |
 | Website and app screens | Pavan: designs in progress |
 | Android call pop-up | Built on GitHub Actions (`.github/workflows/android.yml`): download the APK from the run, then `adb install -r app-debug.apk`. Not yet tried on a phone |
 | Visual design | Drafts only, **nothing approved** (section 12) |
@@ -276,6 +279,13 @@ bash server/setup.sh
 # run the server and its tests (from server/)
 ~/.venvs/dfd-server/bin/uvicorn app.main:app --port 8000
 ~/.venvs/dfd-server/bin/python -m pytest -q tests
+
+# server plus a public HTTPS address for phones (Ctrl+C stops both; anyone with the address can reach it)
+bash server/run.sh
+
+# fit the limits on our own recordings, then paste the printed lines into the thresholds files
+npx tsx engine/scripts/fit-live.ts data/live/real data/live/swapped        # live check
+cd server && ~/.venvs/dfd-server/bin/python scripts/fit_voice.py ../data/voice/real ../data/voice/fake   # voice
 ```
 
 Packages export their TypeScript source directly, so the web app needs `transpilePackages: ["@dfd/contract", "@dfd/engine"]` in `next.config`.

@@ -3,6 +3,7 @@
 // 3. Shortest side 440 (Bicubic), centre crop 384.  4. Divide by 255, subtract mean, divide by std, channels first.
 // Stability: after step 2, crop 4% off each side, resize to 90%, JPEG 0.85 and back, then steps 3 and 4.
 
+import { blockStrength, edgeBlur } from "./quality";
 import { BICUBIC, LANCZOS, type RGBImage, crop, pyRound, resize } from "./resize";
 
 const MEAN = [0.48145466, 0.4578275, 0.40821073] as const;
@@ -42,7 +43,7 @@ export function toModelInput(img: RGBImage): Float32Array {
   return out;
 }
 
-/** Variance of the Laplacian on the grey image: low means blurred. */
+/** Variance of the Laplacian on the grey image. Shown for reference only: a smooth scene scores low too, so the blur decision uses edgeBlur (quality.ts). */
 export function sharpness(img: RGBImage): number {
   const { width: w, height: h, data } = img;
   const grey = new Float32Array(w * h);
@@ -122,7 +123,14 @@ export interface PreparedPhoto {
   /** Size after EXIF rotation, before any change. */
   width: number;
   height: number;
+  /** Old Laplacian sharpness of the 256-pixel copy, for display only. */
   sharpness: number;
+  /** Edge width in pixels on the 256-pixel copy (quality.ts edgeBlur). Null when the scene is too smooth to judge blur. */
+  edgeWidth: number | null;
+  /** Strong edges per row and column on the 256-pixel copy. */
+  edgeDensity: number;
+  /** JPEG block strength of the photo as uploaded, 0 for none. Does not block a check. */
+  blockStrength: number;
   input: Float32Array;
   stabilityInput: Float32Array;
 }
@@ -131,10 +139,14 @@ export async function preparePhoto(file: Blob): Promise<PreparedPhoto> {
   const original = await decodeRGB(file);
   const step2 = await jpegRoundTrip(sameFormatSize(original), 0.92);
   const changed = await jpegRoundTrip(stabilityChange(step2), 0.85);
+  const blur = edgeBlur(step2);
   return {
     width: original.width,
     height: original.height,
     sharpness: sharpness(step2),
+    edgeWidth: blur.width,
+    edgeDensity: blur.density,
+    blockStrength: blockStrength(original),
     input: toModelInput(step2),
     stabilityInput: toModelInput(changed),
   };

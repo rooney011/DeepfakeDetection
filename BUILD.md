@@ -132,7 +132,7 @@ Everything here must run in the browser with no network.
 - If the first answer was above 0.8 and the second is below 0.6, the sign does not hold. Report `not_useful`.
 
 ### Quality check
-- Shortest side, blur (variance of the Laplacian), and JPEG block strength. Below 200 px on the shortest side, or very blurred, give `not_useful` and ask for the original.
+- Shortest side, blur (width of the strong edges on the 256-pixel copy, `engine/src/photo/quality.ts`; a smooth scene with few edges is not judged), and JPEG block strength (only adds a sentence, never blocks). Below 200 px on the shortest side, or very blurred, give `not_useful` and ask for the original.
 
 ### Origin check
 - Read C2PA and EXIF. A valid AI-generated label is a strong sign. **Missing data means nothing** and must not change the likelihood.

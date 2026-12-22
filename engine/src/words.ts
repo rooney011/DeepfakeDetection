@@ -132,7 +132,7 @@ export const callerWords = {
 // Photo test findings.
 
 export const photoWords = {
-  qualityOk: "The photo is sharp and large enough to check.",
+  qualityOk: "The photo is large and clear enough to check.",
   tooSmall: "The photo is too small to check well.",
   tooBlurred: "The photo is too blurred to check well.",
   strong: "The photo test found strong signs that this image was made by AI.",

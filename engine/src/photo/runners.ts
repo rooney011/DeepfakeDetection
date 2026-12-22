@@ -3,10 +3,11 @@
 import type { TestResult } from "@dfd/contract";
 import type { Runner } from "../agent";
 import { signFor } from "../evidence";
-import { ANSWER, QUALITY, SIGN, STABILITY } from "../thresholds";
+import { ANSWER, SIGN, STABILITY } from "../thresholds";
 import { photoWords } from "../words";
 import type { PhotoModel } from "./model";
 import type { PreparedPhoto } from "./prepare";
+import { judgeQuality } from "./quality";
 
 export function photoRunners(photo: PreparedPhoto, model: PhotoModel): { quality: Runner; photo: Runner; stability: Runner } {
   let firstScore: number | null = null;
@@ -14,10 +15,8 @@ export function photoRunners(photo: PreparedPhoto, model: PhotoModel): { quality
 
   return {
     quality: async () => {
-      const small = Math.min(photo.width, photo.height) < QUALITY.minShortSide;
-      const blurred = photo.sharpness < QUALITY.minSharpness;
-      const finding = small ? photoWords.tooSmall : blurred ? photoWords.tooBlurred : photoWords.qualityOk;
-      return real({ id: "quality", probability: null, sign: small || blurred ? "not_useful" : "none", finding, ms: 0 });
+      const q = judgeQuality(photo);
+      return real({ id: "quality", probability: null, sign: q.usable ? "none" : "not_useful", finding: q.finding, ms: 0 });
     },
     photo: async () => {
       const t0 = performance.now();

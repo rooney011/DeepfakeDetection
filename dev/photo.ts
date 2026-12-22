@@ -24,7 +24,7 @@ modelPromise.then(
     const tAll = performance.now() - t0;
     lines.textContent +=
       `${file.name} AI-made chance ${p1?.toFixed(3)} after a small change ${p2?.toFixed(3)}` +
-      `  (${prepared.width}x${prepared.height}, sharpness ${prepared.sharpness.toFixed(1)}, prep ${Math.round(tPrep)} ms, total ${Math.round(tAll)} ms)\n`;
+      `  (${prepared.width}x${prepared.height}, edge width ${prepared.edgeWidth ?? "not judged"}, edges ${prepared.edgeDensity.toFixed(2)}, blocks ${prepared.blockStrength.toFixed(2)}, prep ${Math.round(tPrep)} ms, total ${Math.round(tAll)} ms)\n`;
     const result = await runAgent({
       kind: "photo",
       consent: ($("consent") as HTMLInputElement).checked,

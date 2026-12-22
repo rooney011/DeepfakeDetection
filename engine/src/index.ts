@@ -1,5 +1,6 @@
 // Agent, evidence engine, caller rules and report (Lane A in BUILD.md).
-// Runs in the browser with no network. Pavan's pages call runAgent and checkCaller.
+// Runs in the browser. Only remote/client.ts uses the network, and only with consent.
+// Pavan's pages call runAgent and checkCaller.
 
 export type * from "@dfd/contract";
 export { runAgent, usefulness, type AgentInput, type Runner } from "./agent";
@@ -24,3 +25,6 @@ export { photoRunners } from "./photo/runners";
 export { type Box, type Frame, analyzeHand, analyzeLook, analyzeTurn, glitches } from "./live/analyze";
 export { collect, liveRunners, type LiveSession } from "./live/runners";
 export { LiveTracker, type TrackerOptions } from "./live/tracker";
+export { serverHealth, serverRunners, videoRunners, type ServerHealth, type ServerOptions } from "./remote/client";
+export { translate, translateCaller, translateReport, type Lang } from "./i18n/translate";
+export { fitLiveLimits, type FitOptions, type LabelledSession, type LiveFit, type StepFit } from "./live/fit";

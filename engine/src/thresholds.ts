@@ -104,8 +104,36 @@ export const TESTS: Readonly<Record<TestId, TestSpec>> = {
   },
 };
 
-/** Quality check. Below minShortSide pixels, or sharpness below minSharpness, the photo test is not useful. Sharpness is a starting guess. */
-export const QUALITY = { minShortSide: 200, minSharpness: 10 } as const;
+/**
+ * Quality check (photo/quality.ts). Below minShortSide pixels, or with edges at least blurredEdgeWidth wide,
+ * the photo test is not useful. Edge widths are in pixels on the 256-pixel copy from step 2.
+ *
+ * Measured on 22 Dec 2026 on the 7 NASA/ESA wallpapers in /usr/share/backgrounds/cosmic (3840 x 2160) and
+ * copies made from them in memory, then on 3 public sample photos. Not yet measured on phone photos.
+ * - Sharp: the photos, 2 crops of each, and copies with a sharp centre and a very blurred surround: 1 to 3.
+ * - Gaussian blur on the full-size photo, radius 2 or 4: 1 to 3 (under half a pixel at the 256 size), radius 8: 3 to 6.
+ * - Blur of 1 px at the 256 size: 3 to 5. Twice upscaled: 3 to 4. These stay usable.
+ * - Blur of 2 px: 6 to 9 (5 of 6 caught). Blur of 3 px: 8 to 12 (6 of 6). Four times upscaled: 5 to 8 (4 of 6).
+ * - The smooth satellite photo (old Laplacian sharpness 2.5, wrongly "too blurred") and every copy of it have
+ *   0.29 to 0.41 strong edges per row and column, so blur is not judged. All the other photos and copies had 1.45 or more.
+ * - 3 public sample photos (scikit-learn china and flower, matplotlib grace_hopper portrait), same copies:
+ *   sharp 1 to 3 (the flower's own soft background included), blur of 1 px 3 to 4, blur of 2 px 6 to 7 (missed),
+ *   blur of 3 px 9 to 11 (caught), four times upscaled 5 to 6 (missed).
+ * The limit sits far above the sharpest photos on purpose: a wrong "too blurred" blocks a real check.
+ *
+ * JPEG block strength on the same 7 photos as they are: 0.02 to 0.19, after a resize: under 0.03.
+ * Saved again at JPEG quality 75: 0.18 to 0.47, quality 50: 0.23 to 0.77, quality 30: 0.29 to 1.13,
+ * quality 15: 0.41 to 1.71, quality 5: 0.36 to 3.6 (smooth or mostly black photos stay low). Only adds a sentence.
+ */
+export const QUALITY = {
+  minShortSide: 200,
+  /** Edge width (pixels at the 256 size) at or above which the photo is too blurred. */
+  blurredEdgeWidth: 8,
+  /** Strong edges per row and column needed before blur is judged. Fewer means a smooth scene: never "too blurred". */
+  minEdgeDensity: 1,
+  /** JPEG block strength at or above which the finding says the photo was compressed a lot. */
+  strongBlocks: 1,
+} as const;
 
 /**
  * Live check (BUILD.md section 6). All starting guesses until fitted on our own recorded sessions,
