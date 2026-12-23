@@ -184,3 +184,12 @@ Aneesh asked for both after the first real test with a phone. Each reuses your e
 ### Phone home screen (23 December, 5:40 am)
 
 - `/m`: the three status pills on the cards ("Photo ready", "Not built", "Works") are replaced by the chevron arrow from the "Latest check" card (20px, the `ico` class). Aneesh asked for it: "Not built" on "A person" was no longer true, since the live call is built.
+
+### Full screen on a phone (23 December, 5:50 am)
+
+Aneesh asked for the phone app to use the whole screen with no browser bars.
+
+- Installed app: the manifest now says `display: "fullscreen"` (falling back to standalone), portrait, with PNG icons made from your logo (`web/public/icons/`: 192, 512 and a maskable 512). Android needs PNG icons to install it as a real app.
+- In a normal browser tab on a phone: the first tap on any phone screen takes the page full screen, so the address bar, tabs and navigation buttons hide. Swiping down leaves it. Desktop windows are not touched (`web/src/lib/fullScreen.tsx`).
+- The phone shell's width cap went from 390px to 480px, and the bottom bar's from 358px to 448px, so a wider phone is used edge to edge.
+- The phone shell now fills the real screen height (`100dvh`) and pads itself for the notch and the gesture bar (safe-area insets); the bottom bar sits 16px above the gesture bar.

@@ -26,6 +26,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  // The page may draw under the notch and the gesture bar; the phone shell pads itself with the safe-area insets.
+  viewportFit: "cover",
   themeColor: "#000000",
 };
 

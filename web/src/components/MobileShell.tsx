@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { FullScreen } from "@/lib/fullScreen";
 
 export type MobileNavKey = "home" | "file" | "person" | "caller" | "more";
 
@@ -42,8 +43,8 @@ export function MobileShell({
 }) {
   return (
     <div
+      className="mfill"
       style={{
-        minHeight: "100vh",
         background: "#000000",
         display: "flex",
         justifyContent: "center",
@@ -51,12 +52,14 @@ export function MobileShell({
       }}
     >
       <div
+        className="mfill"
         style={{
           width: "100%",
-          maxWidth: "390px",
-          minHeight: "100vh",
+          // Wide enough for any phone, so the screen is used edge to edge; a desktop window still shows a column.
+          maxWidth: "480px",
           boxSizing: "border-box",
-          paddingBottom: hideNav ? "0px" : "96px",
+          paddingTop: "env(safe-area-inset-top)",
+          paddingBottom: hideNav ? "env(safe-area-inset-bottom)" : "calc(96px + env(safe-area-inset-bottom))",
           background: "#000000",
           color: "#f4f4f5",
           fontFamily: "var(--font-geist), 'Geist', system-ui, sans-serif",
@@ -66,6 +69,7 @@ export function MobileShell({
           flexDirection: "column",
         }}
       >
+        <FullScreen />
         {children}
 
         {!hideNav && (
@@ -73,11 +77,11 @@ export function MobileShell({
             aria-label="Main"
             style={{
               position: "fixed",
-              bottom: "16px",
+              bottom: "calc(16px + env(safe-area-inset-bottom))",
               left: "50%",
               transform: "translateX(-50%)",
               width: "calc(100% - 32px)",
-              maxWidth: "358px",
+              maxWidth: "448px",
               zIndex: 50,
               boxSizing: "border-box",
               display: "flex",

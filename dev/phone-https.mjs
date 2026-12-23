@@ -100,10 +100,15 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`If the phone cannot open the page at all: sudo ufw allow ${PORT}/tcp\n`);
   if (phoneAttached()) {
     // Over the cable the phone can reach this laptop as "localhost", an address that never changes.
-    try { execFileSync("adb", ["reverse", `tcp:${PORT}`, `tcp:${PORT}`], { stdio: "ignore", timeout: 5000 }); } catch { /* links by IP still work */ }
+    for (const port of [PORT, SITE.port]) {
+      try { execFileSync("adb", ["reverse", `tcp:${port}`, `tcp:${port}`], { stdio: "ignore", timeout: 5000 }); } catch { /* links by IP still work */ }
+    }
     console.log(`A phone is attached by USB: links open on it by themselves.`);
     console.log(`With the cable in, you can also use an address that never changes, on the laptop:`);
     console.log(`  https://localhost:${PORT}/check-person\n`);
+    console.log(`To install the app on the phone (full screen, no browser bars), with the cable in, open on the phone:`);
+    console.log(`  http://localhost:${SITE.port}/m     then Chrome's menu, "Install app" or "Add to Home screen".`);
+    console.log(`An app installed this way opens only while the cable is in. A public https address installs for good.\n`);
     openOnPhone(`https://${ips[0] ?? "localhost"}:${PORT}/m`, "the phone screens");
   } else {
     console.log(`Tip: attach an Android phone by USB with USB debugging on, and the call link opens on it by itself.\n`);

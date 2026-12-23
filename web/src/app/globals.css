@@ -157,3 +157,8 @@ input:focus-visible {
     transform: none;
   }
 }
+/* Phone screens fill the screen. dvh follows the browser's bars as they show and hide; vh is the fallback. */
+.mfill {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
