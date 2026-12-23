@@ -197,3 +197,12 @@ Aneesh asked for the phone app to use the whole screen with no browser bars.
 ### File name removed from the check window (23 December, 6:30 am)
 
 - `/check-file`: the loading window, the "Report generated" popup and the "Could not check this file" window no longer show the file's name. Aneesh asked for it: a name next to an answer could look as if the name decided it. (It never does: the same clip scores the same under any name, and the server only ever sees the name "media".)
+
+### Origin label check (23 December, 6:45 am)
+
+Aneesh asked for it, and decided that a verified label saying "made with AI" gives "Likely manipulated" on its own.
+
+- Check a file, photo and video: a new step "Origin check" on the progress line, in the report, the step list and the PDF. No new markup: it uses the existing step rows. Photos show it as step 2, videos as step 1.
+- Its findings, for example: "This file carries no origin label. Most files do not." and "The file's own label, signed by Google LLC, says it was made with AI."
+- New report reason: "This file carries a signed label from its maker saying it was made with AI."
+- Video with consent: the progress line now says "Checking the video." first, and "Sending the video to our server…" only when a server test really starts. A video decided by its label never shows "Sending".

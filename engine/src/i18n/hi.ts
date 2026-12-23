@@ -89,6 +89,8 @@ export const hi: Readonly<Record<string, string>> = {
     "जो टेस्ट काम आ सकता है, उसके लिए कॉल को हमारे सर्वर पर भेजने की आपकी इजाज़त चाहिए।",
   "The voice test found strong signs that this voice was made by AI. No second test could confirm it.":
     "आवाज़ के टेस्ट में इस आवाज़ के AI से बने होने के मज़बूत निशान मिले। किसी दूसरे टेस्ट से यह पक्का नहीं हो पाया।",
+  "This file carries a signed label from its maker saying it was made with AI.":
+    "इस फ़ाइल पर इसे बनाने वाले का साइन किया हुआ लेबल है, जो कहता है कि इसे AI से बनाया गया है।",
   "One test found strong signs of manipulation, but no second test could confirm it.":
     "एक टेस्ट में छेड़छाड़ के मज़बूत निशान मिले, लेकिन किसी दूसरे टेस्ट से यह पक्का नहीं हो पाया।",
   "Some tests could not finish, so there is not enough to go on.":
@@ -168,6 +170,28 @@ export const hi: Readonly<Record<string, string>> = {
   "The sign held after a small change to the photo.": "फ़ोटो में छोटा सा बदलाव करने के बाद भी निशान बना रहा।",
   "The sign went away after a small change to the photo, so we do not trust it.":
     "फ़ोटो में छोटा सा बदलाव करते ही निशान गायब हो गया, इसलिए हम उस पर भरोसा नहीं कर रहे।",
+
+  // words.ts: originWords, the origin label test. {1} is the signer's organisation, copied as it is.
+  "This file carries no origin label. Most files do not.":
+    "इस फ़ाइल पर यह बताने वाला कोई लेबल नहीं है कि यह कहाँ से आई। ज़्यादातर फ़ाइलों पर ऐसा लेबल नहीं होता।",
+  "This file has an origin label that we could not read.":
+    "इस फ़ाइल पर यह बताने वाला लेबल है कि यह कहाँ से आई, लेकिन हम उसे पढ़ नहीं पाए।",
+  "The file's own label, signed by {1}, says it was made with AI.":
+    "{1} के साइन किए हुए इस फ़ाइल के अपने लेबल के मुताबिक़, इसे AI से बनाया गया है।",
+  "The file's own signed label says it was made with AI.":
+    "इस फ़ाइल के अपने साइन किए हुए लेबल के मुताबिक़, इसे AI से बनाया गया है।",
+  "The file's own label says it was made with AI, but the file was changed after it was signed.":
+    "इस फ़ाइल के अपने लेबल के मुताबिक़ इसे AI से बनाया गया है, लेकिन साइन होने के बाद फ़ाइल बदली गई।",
+  "The file's own label says it was made with AI, but we could not confirm who signed it.":
+    "इस फ़ाइल के अपने लेबल के मुताबिक़ इसे AI से बनाया गया है, लेकिन हम पक्का नहीं कर पाए कि इस पर साइन किसने किया।",
+  "The file's own label, signed by {1}, says it came from a camera.":
+    "{1} के साइन किए हुए इस फ़ाइल के अपने लेबल के मुताबिक़, यह कैमरे से आई है।",
+  "The file's own label, signed by {1}, does not say it was made with AI.":
+    "{1} के साइन किए हुए इस फ़ाइल के अपने लेबल में यह नहीं लिखा कि इसे AI से बनाया गया है।",
+  "The file's own signed label does not say it was made with AI.":
+    "इस फ़ाइल के अपने साइन किए हुए लेबल में यह नहीं लिखा कि इसे AI से बनाया गया है।",
+  "The file has an origin label, but we could not confirm who signed it or that the file is unchanged.":
+    "इस फ़ाइल पर यह बताने वाला लेबल है कि यह कहाँ से आई, लेकिन हम पक्का नहीं कर पाए कि इस पर साइन किसने किया या फ़ाइल बदली नहीं गई।",
 
   // words.ts: liveWords. The first five are read by the other person on the call.
   "Please look straight at the camera.": "ज़रा सीधे कैमरे की तरफ़ देखिए।",

@@ -22,6 +22,13 @@ export interface EngineFileBase {
   faceModelUrl: string;
   /** hand_landmarker.task, as LiveTracker.create's handModelUrl. */
   handModelUrl: string;
+  /**
+   * The C2PA library's WASM for the origin test, as c2paLabelReader's wasmUrl. Copy it from
+   * node_modules/@contentauth/c2pa-web/dist/resources/c2pa_bg.wasm. Only pages that run the origin test give it.
+   */
+  c2paWasmUrl?: string;
+  /** The trust list for the origin test, as c2paLabelReader's trustListUrl. Copy it from engine/src/checks/c2pa-trust-list.pem. */
+  c2paTrustUrl?: string;
 }
 
 /**
@@ -38,7 +45,8 @@ export const MEDIAPIPE_FILES = ["vision_wasm_internal.js", "vision_wasm_internal
 
 /**
  * Every engine file a page must keep for airplane mode, as the browser asks for it: the photo model, the two
- * onnxruntime-web files, the two MediaPipe files, and the face and hand .task files. Each address appears once.
+ * onnxruntime-web files, the two MediaPipe files, the face and hand .task files, and, when given, the origin test's
+ * C2PA WASM and trust list. Each address appears once.
  *
  * The photo worker already keeps its own copy of the model (photo/fetch-model.ts, Cache API store "dfd-models"), so
  * a precached model is a second copy of about 24 MB. If the service worker answers the model's address from its own
@@ -57,6 +65,8 @@ export function engineFiles(base: EngineFileBase): string[] {
     ...MEDIAPIPE_FILES.map((file) => `${mediapipe}/${file}`),
     base.faceModelUrl,
     base.handModelUrl,
+    ...(base.c2paWasmUrl ? [base.c2paWasmUrl] : []),
+    ...(base.c2paTrustUrl ? [base.c2paTrustUrl] : []),
   ];
   return [...new Set(files)];
 }

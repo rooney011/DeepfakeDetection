@@ -10,7 +10,9 @@ import {
   FaceFinder,
   PhotoModel,
   PlainError,
+  c2paLabelReader,
   checkPhoto,
+  originRunner,
   isPlainError,
   runAgent,
   serverHealth,
@@ -18,8 +20,10 @@ import {
   sha256Hex,
   translate,
   videoRunners,
+  type LabelReader,
   type Lang,
   type Report,
+  type Runner,
   type Step,
 } from "@dfd/engine";
 import { ENGINE_FILES } from "./engineFiles";
@@ -72,6 +76,22 @@ export function faceFinder(): Promise<FaceFinder | undefined> {
   return finder;
 }
 
+let labels: LabelReader | null = null;
+
+/**
+ * Reads a file's own C2PA label (the origin test) on this device. Nothing is uploaded or fetched from elsewhere: the
+ * C2PA library's WASM and the trust list come from this site's engine files. The library loads only for a file that
+ * carries a label, and is then kept.
+ */
+export function labelReader(): LabelReader {
+  if (!labels) {
+    const { c2paWasmUrl, c2paTrustUrl } = ENGINE_FILES;
+    if (!c2paWasmUrl || !c2paTrustUrl) throw new Error("ENGINE_FILES has no C2PA files.");
+    labels = c2paLabelReader({ wasmUrl: c2paWasmUrl, trustListUrl: c2paTrustUrl });
+  }
+  return labels;
+}
+
 /** The server's upload limit (server/app/thresholds.py), and its own sentence for it, which has Telugu and Hindi. */
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const TOO_BIG = "The file is larger than 25 MB.";
@@ -120,14 +140,16 @@ export async function runFileCheck({ file, kind, consent, serverUrl, signal, onP
       model: loadedModel,
       finder: loadedFinder,
       server: { baseUrl: serverUrl, consent }, // nothing is sent without consent, or when no face is found
+      labels: labelReader(), // the origin test, on this device: runs right after the quality check
       signal,
       onStep,
     });
   }
 
-  // Voice notes and videos: checked on the server only. Without consent nothing is sent, so no size limit applies.
+  // Voice notes are checked on the server only. Videos first get the origin test on this device, then the server.
+  // Without consent nothing is sent, so no size limit applies.
   if (consent && file.size > MAX_UPLOAD_BYTES) throw new PlainError(TOO_BIG);
-  onPhase?.(consent ? "sending" : "checking");
+  onPhase?.(consent && kind === "voice" ? "sending" : "checking");
   const sha256 = await sha256Hex(file);
   if (kind === "voice") {
     return runAgent({
@@ -147,10 +169,26 @@ export async function runFileCheck({ file, kind, consent, serverUrl, signal, onP
     // If the server finds none, its step says so, and the answer cannot be "No sign of manipulation found".
     hasFace: true,
     sha256,
-    runners: videoRunners({ baseUrl: serverUrl, file, consent }), // one upload, picture and sound scored separately
+    runners: {
+      // The origin test runs first, on this device. A verified AI-made label ends the check: nothing is sent.
+      origin: originRunner(file, labelReader()),
+      ...sayingSending(videoRunners({ baseUrl: serverUrl, file, consent }), onPhase), // one upload, picture and sound scored separately
+    },
     signal,
     onStep,
   });
+}
+
+/** The server runners, telling the page "sending" when the first one starts, not before. */
+function sayingSending<T extends Record<string, Runner>>(runners: T, onPhase: FileCheckInput["onPhase"]): T {
+  const out: Record<string, Runner> = {};
+  for (const [test, run] of Object.entries(runners)) {
+    out[test] = (signal) => {
+      onPhase?.("sending");
+      return run(signal);
+    };
+  }
+  return out as T;
 }
 
 /** Words to show when runFileCheck throws, in the user's language. */

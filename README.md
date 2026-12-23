@@ -49,7 +49,8 @@ This is the state on 23 December 2026. Everything was tested in desktop Chromium
 | Caller check | Works on the website and phone screens. The Android pop-up builds on GitHub Actions and has unit tests, but has not been tried on a real call |
 | Live check | The call connects between two browsers and the instructions appear on the other screen. It has not been tried with a real person or a real face swap, so its results are marked **Sample** |
 | Voice check | Runs on our server. It is fitted on our own voices, but it did not tell two new test clips apart |
-| Video check | Runs, but it only looks for a swapped face and an AI voice. It has no test for a fully AI-made video |
+| Video check | Runs, but its models only look for a swapped face and an AI voice. A fully AI-made video is caught only when it still carries its maker's signed label |
+| Origin label check | Works in the browser with no upload: reads the signed label (C2PA) that tools such as Gemini put in their files, and checks the signature, that the file is unchanged, and that the signer is on the official trust list. Proven on one Gemini video. Most files carry no label, and WhatsApp strips it |
 | Face-swap test | Not trustworthy yet. It may give a weak sign at most |
 | Check what was said | Writing down the words works on clear speech. The web reading needs a Gemini key with Google Search turned on and has not run for real yet |
 | Telugu and Hindi report text | Draft, not yet checked by a native speaker |
@@ -93,7 +94,7 @@ Photo model, re-tuned on 23 December 2026 on 5,144 photos and tested on 1,544 it
 - **The agent** is a small decision program in TypeScript, not a chatbot. It scores each test by how useful it would be right now, runs the best one, reads the result, and repeats until a rule gives an answer or no useful test is left.
 - **The evidence engine** starts at 50% and adds the evidence from each test. Picture and sound are scored separately, so a real face cannot hide a fake voice.
 - **The stability test** runs the photo model again after a tiny change to the photo. If the answer flips, the first sign is ignored. We test our own detector before we trust it.
-- **"Likely manipulated"** needs a likelihood of 0.90 or more and a second test that agrees. The voice test has no second test, so a strong voice sign counts on its own, and the report says so. **"No sign of manipulation found"** needs every test that applies to have run, and a likelihood of 0.10 or less.
+- **"Likely manipulated"** needs a likelihood of 0.90 or more and a second test that agrees. Two things count on their own, and the report says so: a strong voice sign (the voice test has no second test), and a verified signed label from the file's maker saying it was made with AI. **"No sign of manipulation found"** needs every test that applies to have run, and a likelihood of 0.10 or less.
 - **Caller rules** are fixed: asking for an OTP, CVV, PIN, card number or to install an app means "Likely a scam". Correct details prove nothing, because some scammers already know them.
 - **Check what was said** is the one place an AI reads the evidence: Google's Gemini writes down the words and reads the web. Every such result is marked "Read by AI", shows its sources, and is kept apart from the manipulation answer.
 

@@ -113,3 +113,21 @@ describe("engineFiles", () => {
     expect(new Set(files).size).toBe(files.length);
   });
 });
+
+describe("engineFiles with the origin test's files", () => {
+  const c2pa = { ...DEV, c2paWasmUrl: "/c2pa/c2pa_bg.wasm", c2paTrustUrl: "/c2pa/c2pa-trust-list.pem" };
+
+  it("adds the C2PA WASM and the trust list after the other files, once each", () => {
+    expect(engineFiles(c2pa).slice(-2)).toEqual(["/c2pa/c2pa_bg.wasm", "/c2pa/c2pa-trust-list.pem"]);
+    expect(engineFiles({ ...c2pa, c2paTrustUrl: c2pa.c2paWasmUrl }).filter((f) => f === c2pa.c2paWasmUrl)).toHaveLength(1);
+  });
+
+  it("names files that exist: the WASM in @contentauth/c2pa-web and the trust list in the engine", () => {
+    const wasm = fileURLToPath(import.meta.resolve("@contentauth/c2pa-web/resources/c2pa.wasm"));
+    expect(isFile(wasm)).toBe(true);
+    const pem = readFileSync(join(root, "engine/src/checks/c2pa-trust-list.pem"), "utf8");
+    expect(pem.match(/-----BEGIN CERTIFICATE-----/g)).toHaveLength(38);
+    expect(pem).toContain("CN=Google C2PA Root CA G3");
+  });
+});
+

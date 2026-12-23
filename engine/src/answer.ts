@@ -8,6 +8,7 @@ import { ANSWER, LIMIT_TOLERANCE, TESTS } from "./thresholds";
 export type Cause =
   | "confirmed"                   // likely_manipulated: a second test agreed
   | "one_strong_test"             // likely_manipulated: a strong sign from a test that has no second test (voice)
+  | "signed_label"                // likely_manipulated: the file's own verified label says it was made with AI
   | "all_clear"                   // no_sign_found
   | "poor_quality"                // the rest are inconclusive, most important first
   | "person_left"                 // live: the other person left the call before the check finished
@@ -56,21 +57,31 @@ const withinNoSignLimit = (likelihood: number): boolean => likelihood <= ANSWER.
  * A strong sign, at or above the limit, from a test that needs no second test in this kind of check
  * (ANSWER.enoughAlone). In a live check the voice is not one of them: it still needs a second test to agree.
  */
-const strongAlone = (results: readonly TestResult[], kind: Kind): boolean =>
-  results.some(
-    (r) =>
-      (ANSWER.enoughAlone[r.id]?.includes(kind) ?? false) &&
-      r.status === "done" &&
-      r.sign === "strong_fake" &&
-      r.probability !== null &&
-      reachesManipulatedLimit(r.probability),
-  );
+const strongAlone = (results: readonly TestResult[], kind: Kind): TestId[] =>
+  results
+    .filter(
+      (r) =>
+        (ANSWER.enoughAlone[r.id]?.includes(kind) ?? false) &&
+        r.status === "done" &&
+        r.sign === "strong_fake" &&
+        r.probability !== null &&
+        reachesManipulatedLimit(r.probability),
+    )
+    .map((r) => r.id);
 
-/** Which likely_manipulated rule the results meet, if any. The agent stops as soon as one does. */
-export function manipulatedCause(results: readonly TestResult[], kind: Kind): "confirmed" | "one_strong_test" | null {
+/**
+ * Which likely_manipulated rule the results meet, if any. The agent stops as soon as one does.
+ * A verified AI-made origin label names itself as the cause, so the reason never claims that a second test agreed.
+ */
+export function manipulatedCause(
+  results: readonly TestResult[],
+  kind: Kind,
+): "confirmed" | "one_strong_test" | "signed_label" | null {
   if (!reachesManipulatedLimit(combinedLikelihood(results, kind))) return null;
+  const alone = strongAlone(results, kind);
+  if (alone.includes("origin")) return "signed_label";
   if (agreeingTests(results).length >= ANSWER.agreeingTestsNeeded) return "confirmed";
-  return strongAlone(results, kind) ? "one_strong_test" : null;
+  return alone.length > 0 ? "one_strong_test" : null;
 }
 
 export function decide(input: DecideInput): Decision {

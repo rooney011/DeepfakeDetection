@@ -94,6 +94,7 @@ Import the engine only in client components (`"use client"`). Call it from event
 | `vision_wasm_internal.js` and `vision_wasm_internal.wasm` | `node_modules/@mediapipe/tasks-vision/wasm/` | `/mediapipe/` | Live check, and the face finder in the photo check | Yes, both |
 | `face_landmarker.task` (3.6 MB) | Google's MediaPipe model store (commands below) | `/live-models/` | Live check, and the face finder in the photo check | Yes |
 | `hand_landmarker.task` (7.8 MB) | Google's MediaPipe model store (commands below) | `/live-models/` | Live check | Yes |
+| `c2pa_bg.wasm` (9.3 MB) and `c2pa-trust-list.pem` (49 KB) | `node_modules/@contentauth/c2pa-web/dist/resources/` and `engine/src/checks/` | `/engine-files/c2pa/` on the website | Origin label test (photo and video) | For the origin test. `web/scripts/copy-engine-files.mjs` copies both |
 
 Next.js serves everything in `web/public/` from `/`, so `web/public/models/photo_model_int8.onnx` is served at `/models/photo_model_int8.onnx`. You can pick other addresses, as long as you pass the same ones to the engine. The addresses above are the ones the dev server uses.
 
@@ -268,6 +269,16 @@ If you ever wire the tests yourself instead of using `checkPhoto`, copy `engine/
 - A face, no consent: as in the table above.
 - A face, with consent: the face-swap step fails with "Could not reach the model server. Check the connection and the server address.", and the answer is "Inconclusive" with the next step "Check your connection and try again." The one exception: if the photo and stability tests already gave "Likely manipulated", the server is never called.
 - The face finder's files are not on the phone: `faceFinder()` gives `undefined`, and the check acts as if there is a face.
+
+### The origin label test (23 Dec)
+
+The file's own C2PA label ("Content Credentials"), read on the phone: nothing is uploaded and nothing is fetched at check time. Gemini, for example, signs its videos with one.
+
+- Give `checkPhoto` a `labels` reader, and add `origin: originRunner(file, reader)` to a video's runners. Make the reader once with `c2paLabelReader({ wasmUrl, trustListUrl })` (the two files above). The website does this in `web/src/lib/fileCheck.ts`.
+- It runs right after the quality check (`TESTS.origin.early`): before the photo test, and before anything goes to the server.
+- A label decides alone (cause `signed_label`, team decision 23 Dec) only when its signature verifies, the file is unchanged since signing, the signer chains to a certificate in `engine/src/checks/c2pa-trust-list.pem` (the official C2PA trust list, snapshot of 23 Dec), and it says AI (`trainedAlgorithmicMedia` or `compositeWithTrainedAlgorithmicMedia`). Then the check stops: a video sends nothing.
+- Anything else (no label, a label we cannot read or confirm, a changed file, a camera label) has no probability and changes nothing. Most files carry no label: then the library is not even loaded (the bytes are scanned for a C2PA store first).
+- The step's finding says what the label says and, if a check failed, which one. It never says "real".
 
 ## 4. Voice note and video
 

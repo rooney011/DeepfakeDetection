@@ -189,7 +189,7 @@ function openTests(input: AgentInput, done: readonly TestResult[]): TestId[] {
 }
 
 function pickTest(candidates: readonly TestId[], done: readonly TestResult[]): TestId {
-  const gate = candidates.find((t) => TESTS[t].gate);
+  const gate = candidates.find((t) => TESTS[t].gate) ?? candidates.find((t) => TESTS[t].early === true);
   if (gate) return gate;
   let best = candidates[0] as TestId;
   for (const t of candidates) if (usefulness(t, done) > usefulness(best, done)) best = t;

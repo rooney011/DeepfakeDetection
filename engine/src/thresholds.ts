@@ -14,8 +14,11 @@ export const ANSWER = {
    * with them there (team decision, 23 Dec: a voice note or a video's sound has no second test). Photos keep the
    * stability test. A live check is not listed: there the voice is one piece of evidence and still needs a second
    * test to agree (decided 23 Dec, voice test in the live call), and a live check still needs two moves.
+   * The origin label is listed for photos and videos (team decision, 23 Dec): its result has a probability only when
+   * the label's signature verifies, the file is unchanged since it was signed, the signer chains to a trust anchor we
+   * ship, and the label says AI (checks/origin.ts). Every other label result has no probability and decides nothing.
    */
-  enoughAlone: { voice: ["voice", "video"] } as Readonly<Partial<Record<TestId, readonly Kind[]>>>,
+  enoughAlone: { voice: ["voice", "video"], origin: ["photo", "video"] } as Readonly<Partial<Record<TestId, readonly Kind[]>>>,
   /** no_sign_found needs every test that applies to have run, and at most this likelihood. */
   noSignMax: 0.1,
 } as const;
@@ -40,6 +43,13 @@ export const LIVE_TIME_BUDGET_MS = 60_000;
  * (the whole voice step about 19 s). The rest is margin.
  */
 export const LIVE_VOICE_EXTRA_MS = 25_000;
+
+/**
+ * Origin label (checks/origin.ts). The probability a verified AI-made label gets: a signed statement from the maker,
+ * not a model score, so it is not calibrated. High enough to reach the likely_manipulated limit on its own, and kept
+ * below 1 so the report never shows 100%.
+ */
+export const ORIGIN = { verifiedAiProbability: 0.99 } as const;
 
 /** Stability test: if the photo score was above firstAbove and the second score is below secondBelow, ignore the photo sign. */
 export const STABILITY = { firstAbove: 0.8, secondBelow: 0.6 } as const;
@@ -89,6 +99,11 @@ export interface TestSpec {
   extraFor?: readonly Kind[];
   /** Runs before anything else. If it says not_useful, the check stops. */
   gate: boolean;
+  /**
+   * Runs right after the gate, before any other test: it is cheap, sends nothing, and can end the check on its own,
+   * so it must come before anything is sent to the server (the origin label).
+   */
+  early?: boolean;
   /** Tests that must run first, when they apply to this kind of check. */
   requires: readonly TestId[];
   /** How much this test can move the answer, used only to pick the next test. Starting guess. */
@@ -116,9 +131,10 @@ export const TESTS: Readonly<Record<TestId, TestSpec>> = {
     requires: ["photo"], strength: 0.6, weight: 0, seconds: 2,
   },
   origin: {
-    // A valid AI-made label is strong. Missing data has no probability and changes nothing.
-    // Most files carry no label, so it rarely moves the answer: low strength, so it runs after the photo test.
-    kinds: ["photo", "video"], where: "phone", channel: "visual", needsFace: false, gate: false,
+    // The file's own C2PA label (checks/origin.ts). A verified AI-made label is strong and decides alone
+    // (ANSWER.enoughAlone). Missing or unconfirmed data has no probability and changes nothing.
+    // Runs right after the quality check (early), before the photo test and before anything is sent to the server.
+    kinds: ["photo", "video"], where: "phone", channel: "visual", needsFace: false, gate: false, early: true,
     requires: ["quality"], strength: 0.1, weight: 1, seconds: 0.1,
   },
   live_look: {

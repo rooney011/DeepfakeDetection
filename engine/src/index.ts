@@ -23,7 +23,7 @@ export {
 export { ANSWER_LABELS, buildReport, isSample, manipulationOf, sha256Hex } from "./report";
 export * as thresholds from "./thresholds";
 export type { CheckKind } from "./words";
-export { liveWords } from "./words";
+export { liveWords, originWords } from "./words";
 export { PhotoModel, type PhotoModelOptions } from "./photo/model";
 export { preparePhoto, type PreparedPhoto } from "./photo/prepare";
 export { photoRunners } from "./photo/runners";
@@ -47,3 +47,14 @@ export {
 } from "./call/session";
 export { FaceFinder, type FaceFinderOptions, type FaceImage, type FaceSearch } from "./face/finder";
 export { checkPhoto, type PhotoCheckInput } from "./checks/photo";
+export {
+  hasC2paStore,
+  labelFromStore,
+  labelVerified,
+  originResult,
+  originRunner,
+  type LabelReader,
+  type OriginLabel,
+  type OriginSource,
+} from "./checks/origin";
+export { c2paLabelReader, c2paSettings, type C2paReaderOptions } from "./checks/c2pa-reader";

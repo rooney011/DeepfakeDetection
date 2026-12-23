@@ -10,6 +10,7 @@ import { photoRunners } from "../photo/runners";
 import { type ServerOptions, serverRunners } from "../remote/client";
 import { sha256Hex } from "../report";
 import { FACE_SEARCH } from "../thresholds";
+import { type LabelReader, originRunner } from "./origin";
 
 export interface PhotoCheckInput {
   /** The photo exactly as the user picked it. Do not resize or compress it first. */
@@ -23,6 +24,11 @@ export interface PhotoCheckInput {
    * to true. Nothing is sent without it, and nothing is sent when no face is found.
    */
   server?: Omit<ServerOptions, "file">;
+  /**
+   * Reads the photo's own C2PA label on this device (c2paLabelReader in checks/c2pa-reader.ts). Without it the origin
+   * test does not run. It runs right after the quality check, and a verified AI-made label ends the check there.
+   */
+  labels?: LabelReader;
   /** Abort to stop the check. The report still comes back. */
   signal?: AbortSignal;
   /** Called after each step with the likelihood after it. */
@@ -36,13 +42,14 @@ export interface PhotoCheckInput {
  * a test that fails becomes a failed step instead.
  */
 export async function checkPhoto(input: PhotoCheckInput): Promise<Report> {
-  const { file, model, finder, server, signal, onStep, id, createdAt } = input;
+  const { file, model, finder, server, labels, signal, onStep, id, createdAt } = input;
   const consent = server?.consent === true;
   const sha256 = await sha256Hex(file); // the file as the user picked it, before any change
   const prepared = await preparePhoto(file); // throws if this browser cannot read the file
   const hasFace = await showsFace(file, finder, signal);
 
   const runners: Partial<Record<TestId, Runner>> = { ...photoRunners(prepared, model) };
+  if (labels) runners.origin = originRunner(file, labels);
   if (server && consent && hasFace) {
     // Always added when it applies. Offline it fails and the report says so; left out, the engine could
     // answer "No sign of manipulation found" without the face-swap test.

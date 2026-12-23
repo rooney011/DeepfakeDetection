@@ -55,9 +55,10 @@ describe("agent on a photo", () => {
     );
     expect(report.answer).toBe("likely_manipulated");
     expect(report.manipulation).toBe("ai_made_image");
-    expect(testsRun(report.steps)).toEqual(["quality", "photo", "stability"]);
+    // The origin label runs right after the quality check (TESTS.origin.early): no label, so it changes nothing.
+    expect(testsRun(report.steps)).toEqual(["quality", "origin", "photo", "stability"]);
     expect(faceSwap).not.toHaveBeenCalled();
-    expect(report.steps[1]?.likelihoodAfter).toBeCloseTo(0.96, 10);
+    expect(report.steps[2]?.likelihoodAfter).toBeCloseTo(0.96, 10);
   });
 
   it("gives no_sign_found for a clear photo and does not run the stability test", async () => {
@@ -73,7 +74,7 @@ describe("agent on a photo", () => {
       }),
     );
     expect(report.answer).toBe("no_sign_found");
-    expect(testsRun(report.steps)).toEqual(["quality", "photo", "origin"]);
+    expect(testsRun(report.steps)).toEqual(["quality", "origin", "photo"]);
     expect(stability).not.toHaveBeenCalled();
   });
 

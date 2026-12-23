@@ -59,6 +59,8 @@ export function reasonText(cause: Cause, kind: CheckKind, manipulation: Report["
       return confirmedReason[manipulation ?? "unknown"];
     case "one_strong_test":
       return "The voice test found strong signs that this voice was made by AI. No second test could confirm it.";
+    case "signed_label":
+      return "This file carries a signed label from its maker saying it was made with AI.";
     case "all_clear":
       return "Every test that applies found no sign of manipulation. No test can prove that nothing was changed.";
     case "poor_quality":
@@ -86,6 +88,7 @@ export function nextStepText(cause: Cause, kind: CheckKind): string {
   switch (cause) {
     case "confirmed":
     case "one_strong_test":
+    case "signed_label":
       return kind === "live"
         ? "End the call. Do not send money or share anything. Contact the person on a number you already know."
         : "Do not forward it or act on it. Ask the sender where it came from.";
@@ -149,6 +152,23 @@ export const photoWords = {
   none: "The photo test found no sign that this image was made by AI.",
   stabilityHeld: "The sign held after a small change to the photo.",
   stabilityBroke: "The sign went away after a small change to the photo, so we do not trust it.",
+} as const;
+
+// Origin label findings (checks/origin.ts): what the file's own C2PA label says, and which check failed.
+// Never "real", "genuine" or "authentic" (CLAUDE.md rule 2), and the label is never called proof.
+// {1} is the signer's organisation from the verified certificate, as plain text, for example "Google LLC".
+
+export const originWords = {
+  none: "This file carries no origin label. Most files do not.",
+  unreadable: "This file has an origin label that we could not read.",
+  aiSigned: "The file's own label, signed by {1}, says it was made with AI.",
+  aiSignedNoName: "The file's own signed label says it was made with AI.",
+  aiChanged: "The file's own label says it was made with AI, but the file was changed after it was signed.",
+  aiUnconfirmed: "The file's own label says it was made with AI, but we could not confirm who signed it.",
+  camera: "The file's own label, signed by {1}, says it came from a camera.",
+  notAi: "The file's own label, signed by {1}, does not say it was made with AI.",
+  notAiNoName: "The file's own signed label does not say it was made with AI.",
+  unconfirmed: "The file has an origin label, but we could not confirm who signed it or that the file is unchanged.",
 } as const;
 
 // Live check: instructions for the other person, and findings.

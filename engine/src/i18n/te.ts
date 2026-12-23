@@ -86,6 +86,8 @@ export const te: Readonly<Record<string, string>> = {
     "ఉపయోగపడే ఒక టెస్ట్ కోసం కాల్‌ను మా సర్వర్‌కు పంపాలి. దానికి మీ అనుమతి కావాలి.",
   "The voice test found strong signs that this voice was made by AI. No second test could confirm it.":
     "వాయిస్ టెస్ట్‌లో ఈ గొంతు AI తో చేసినట్టు బలమైన ఆనవాళ్లు కనిపించాయి. రెండో టెస్ట్ ఏదీ దాన్ని ఖాయం చేయలేకపోయింది.",
+  "This file carries a signed label from its maker saying it was made with AI.":
+    "ఈ ఫైల్‌లో దాన్ని తయారుచేసినవారు సంతకం చేసిన లేబుల్ ఉంది. దీన్ని AI తో చేశారని ఆ లేబుల్ చెబుతోంది.",
   "One test found strong signs of manipulation, but no second test could confirm it.":
     "ఒక టెస్ట్‌లో మార్పులు చేసినట్టు బలమైన ఆనవాళ్లు కనిపించాయి, కానీ రెండో టెస్ట్ ఏదీ దాన్ని ఖాయం చేయలేకపోయింది.",
   "Some tests could not finish, so there is not enough to go on.":
@@ -166,6 +168,27 @@ export const te: Readonly<Record<string, string>> = {
   "The sign held after a small change to the photo.": "ఫోటోలో చిన్న మార్పు చేసినా ఆ ఆనవాలు అలాగే ఉంది.",
   "The sign went away after a small change to the photo, so we do not trust it.":
     "ఫోటోలో చిన్న మార్పు చేయగానే ఆ ఆనవాలు పోయింది, అందుకే దాన్ని నమ్మడం లేదు.",
+
+  // words.ts: originWords, the origin label test. {1} is the signer's organisation, copied as it is.
+  "This file carries no origin label. Most files do not.":
+    "ఈ ఫైల్‌కి ఇది ఎక్కడి నుంచి వచ్చిందో చెప్పే లేబుల్ లేదు. చాలా ఫైల్స్‌కి ఇలాంటి లేబుల్ ఉండదు.",
+  "This file has an origin label that we could not read.":
+    "ఈ ఫైల్‌కి ఇది ఎక్కడి నుంచి వచ్చిందో చెప్పే లేబుల్ ఉంది, కానీ దాన్ని మేము చదవలేకపోయాం.",
+  "The file's own label, signed by {1}, says it was made with AI.":
+    "{1} సంతకం చేసిన ఈ ఫైల్ సొంత లేబుల్, దీన్ని AI తో చేశారని చెబుతోంది.",
+  "The file's own signed label says it was made with AI.": "సంతకం ఉన్న ఈ ఫైల్ సొంత లేబుల్, దీన్ని AI తో చేశారని చెబుతోంది.",
+  "The file's own label says it was made with AI, but the file was changed after it was signed.":
+    "ఈ ఫైల్ సొంత లేబుల్ దీన్ని AI తో చేశారని చెబుతోంది, కానీ సంతకం చేసిన తర్వాత ఫైల్ మారింది.",
+  "The file's own label says it was made with AI, but we could not confirm who signed it.":
+    "ఈ ఫైల్ సొంత లేబుల్ దీన్ని AI తో చేశారని చెబుతోంది, కానీ దానిపై సంతకం చేసింది ఎవరో మేము ఖాయం చేయలేకపోయాం.",
+  "The file's own label, signed by {1}, says it came from a camera.":
+    "{1} సంతకం చేసిన ఈ ఫైల్ సొంత లేబుల్, ఇది కెమెరా నుంచి వచ్చిందని చెబుతోంది.",
+  "The file's own label, signed by {1}, does not say it was made with AI.":
+    "{1} సంతకం చేసిన ఈ ఫైల్ సొంత లేబుల్, దీన్ని AI తో చేశారని చెప్పడం లేదు.",
+  "The file's own signed label does not say it was made with AI.":
+    "సంతకం ఉన్న ఈ ఫైల్ సొంత లేబుల్, దీన్ని AI తో చేశారని చెప్పడం లేదు.",
+  "The file has an origin label, but we could not confirm who signed it or that the file is unchanged.":
+    "ఈ ఫైల్‌కి ఇది ఎక్కడి నుంచి వచ్చిందో చెప్పే లేబుల్ ఉంది, కానీ దానిపై సంతకం చేసింది ఎవరో, ఫైల్ మారలేదో లేదో మేము ఖాయం చేయలేకపోయాం.",
 
   // words.ts: liveWords. The first five are read by the other person on the call.
   "Please look straight at the camera.": "దయచేసి కెమెరా వైపు నేరుగా చూడండి.",
