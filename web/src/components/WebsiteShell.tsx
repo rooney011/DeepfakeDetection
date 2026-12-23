@@ -11,6 +11,7 @@ export type WebsiteNavKey =
   | "check-file"
   | "check-person"
   | "check-caller"
+  | "check-said"
   | "checks"
   | "reports"
   | "models"
@@ -130,6 +131,12 @@ export function WebsiteShell({
               <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A15 15 0 0 1 4 5a1 1 0 0 1 1-1z" />
             </svg>
             Check a caller
+          </Link>
+          <Link href="/check-said" aria-current={active === "check-said" ? "page" : undefined} style={active === "check-said" ? activeNavStyle : undefined}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5" />
+            </svg>
+            Check what was said
           </Link>
         </div>
 

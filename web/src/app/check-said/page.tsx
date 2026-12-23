@@ -36,7 +36,7 @@ export default function CheckSaidPage() {
   const sample = result?.source === "sample";
 
   return (
-    <WebsiteShell active="check-file">
+    <WebsiteShell active="check-said">
       <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "12px" }}>
           <span

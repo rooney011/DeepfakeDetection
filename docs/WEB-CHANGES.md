@@ -207,3 +207,11 @@ Aneesh asked for it, and decided that a verified label saying "made with AI" giv
 - New report reason: "This file carries a signed label from its maker saying it was made with AI."
 - Video with consent: the progress line now says "Checking the video." first, and "Sending the video to our server…" only when a server test really starts. A video decided by its label never shows "Sending".
 - Check a file: a new progress line, "Loading the label reader. The first time takes a while.", shown only for a file that carries an origin label, the first time (the reader is a 9 MB download).
+
+### Menu entries for "Check what was said", and dark scrollbars (23 December, 7 am)
+
+Aneesh asked for both.
+
+- Website sidebar: a new entry "Check what was said" under "Check a caller", with a speech-bubble icon drawn in the same line style as the others. `/check-said` now highlights this entry instead of "Check a file".
+- Phone home (`/m`): a fourth card, "What was said" with the line "Words in a video or voice note, checked on the web", the same icon and the arrow. It opens `/m/said`.
+- Scrollbars everywhere are thin with a faint thumb (`rgba(255,255,255,.16)`): black track for the page, no track for the side menu, drawers and tables. The page background behind everything is black, so pulling past the end of a page on a phone shows no white edge.

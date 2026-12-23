@@ -1,7 +1,20 @@
+html {
+  /* Black behind everything, so pulling the page past its end on a phone never shows a white edge. */
+  background: #000000;
+  /* The page's own scrollbar: a faint thumb on black. */
+  scrollbar-color: rgba(255, 255, 255, 0.16) #000000;
+}
+
 body {
   margin: 0;
   background: #000000;
   color: #f4f4f5;
+}
+
+/* Every scrolling area (the side menu, drawers, tables): a thin, faint thumb with no light track, so it blends in. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
 }
 
 a {

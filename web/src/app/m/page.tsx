@@ -87,6 +87,21 @@ export default function MobileHomePage() {
           </svg>
         </Link>
 
+        <Link className="g" href="/m/said" style={mobileGlass}>
+          <span aria-hidden="true" style={iconBox}>
+            <svg className="ico" viewBox="0 0 24 24" aria-hidden="true" style={{ width: "22px", height: "22px" }}>
+              <path d="M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5" />
+            </svg>
+          </span>
+          <span style={{ flex: 1, display: "flex", flexDirection: "column", gap: "2px" }}>
+            <span style={{ fontSize: "16px", fontWeight: 500 }}>What was said</span>
+            <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Words in a video or voice note, checked on the web</span>
+          </span>
+          <svg className="ico" viewBox="0 0 24 24" aria-hidden="true" style={{ width: "20px", height: "20px", flex: "none" }}>
+            <path d="M9 5l7 7-7 7" />
+          </svg>
+        </Link>
+
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginTop: "6px" }}>
           <h2 style={{ margin: 0, fontSize: "16px", fontWeight: 500 }}>Latest check</h2>
           <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Sample</span>
