@@ -39,7 +39,7 @@ const ctaButton = {
  * The window over the page while a file is checked: progress and Stop, then "Report generated" before the report
  * opens, or the plain error words and Close. Focus stays inside it while it is open.
  */
-function CheckWindow({ check, fileName, onClose }: { check: FileCheckState; fileName: string; onClose: () => void }) {
+function CheckWindow({ check, onClose }: { check: FileCheckState; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const end = check.end;
@@ -93,9 +93,7 @@ function CheckWindow({ check, fileName, onClose }: { check: FileCheckState; file
         <span id="check-window-title" style={{ fontSize: "20px", fontWeight: 500 }}>
           {title}
         </span>
-        {fileName ? (
-          <span style={{ fontSize: "13px", color: "#9a9aa3", overflowWrap: "anywhere" }}>{fileName}</span>
-        ) : null}
+        {/* The file's name is not shown here: next to an answer it could look as if the name decided it. */}
         <div aria-live="polite" style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
           {end?.kind === "generated" ? (
             <span style={{ fontSize: "18px", fontWeight: 500, color: end.answerColor, letterSpacing: "-0.01em" }}>{end.answer}</span>
@@ -121,10 +119,8 @@ export default function CheckFilePage() {
   const check = useFileCheck(reportPage, { announceMs: ANNOUNCE_MS });
   const picker = useRef<HTMLInputElement>(null);
   const chooseButton = useRef<HTMLButtonElement>(null);
-  const [fileName, setFileName] = useState("");
   const begin = (file: File | undefined) => {
     if (!file || check.running) return;
-    setFileName(file.name);
     check.start(file);
   };
   const windowOpen =
@@ -291,7 +287,7 @@ export default function CheckFilePage() {
           <span style={{ fontSize: "13px", color: "#c9c9cf" }}>Everything else. It always comes with a reason and a next step.</span>
         </div>
       </div>
-      {windowOpen ? <CheckWindow check={check} fileName={fileName} onClose={check.dismiss} /> : null}
+      {windowOpen ? <CheckWindow check={check} onClose={check.dismiss} /> : null}
     </WebsiteShell>
   );
 }

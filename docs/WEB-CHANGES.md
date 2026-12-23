@@ -193,3 +193,7 @@ Aneesh asked for the phone app to use the whole screen with no browser bars.
 - In a normal browser tab on a phone: the first tap on any phone screen takes the page full screen, so the address bar, tabs and navigation buttons hide. Swiping down leaves it. Desktop windows are not touched (`web/src/lib/fullScreen.tsx`).
 - The phone shell's width cap went from 390px to 480px, and the bottom bar's from 358px to 448px, so a wider phone is used edge to edge.
 - The phone shell now fills the real screen height (`100dvh`) and pads itself for the notch and the gesture bar (safe-area insets); the bottom bar sits 16px above the gesture bar.
+
+### File name removed from the check window (23 December, 6:30 am)
+
+- `/check-file`: the loading window, the "Report generated" popup and the "Could not check this file" window no longer show the file's name. Aneesh asked for it: a name next to an answer could look as if the name decided it. (It never does: the same clip scores the same under any name, and the server only ever sees the name "media".)
