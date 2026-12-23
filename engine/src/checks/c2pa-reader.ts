@@ -46,17 +46,18 @@ async function fetchTrustList(url: string): Promise<string> {
  */
 export function c2paLabelReader(options: C2paReaderOptions): LabelReader {
   let ready: Promise<{ c2pa: C2pa; context: Context }> | null = null;
+  let loaded = false;
   const load = () => {
     if (!ready) {
       ready = Promise.all([createC2pa({ wasmSrc: options.wasmUrl }), fetchTrustList(options.trustListUrl)]).then(
         ([c2pa, anchors]) => ({ c2pa, context: new Context(c2paSettings(anchors)) }),
       );
-      ready.catch(() => (ready = null));
+      ready.then(() => (loaded = true), () => (ready = null));
     }
     return ready;
   };
 
-  return async (file, signal): Promise<OriginLabel> => {
+  const read: LabelReader = async (file, signal): Promise<OriginLabel> => {
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (!hasC2paStore(bytes)) return { status: "none" };
     signal?.throwIfAborted();
@@ -70,4 +71,15 @@ export function c2paLabelReader(options: C2paReaderOptions): LabelReader {
       await reader.free().catch(() => undefined);
     }
   };
+  // Loads the library ahead of the timed test, only for a file that carries a label (LabelReader.prepare).
+  read.prepare = async (file, onLoading) => {
+    try {
+      if (loaded || !hasC2paStore(new Uint8Array(await file.arrayBuffer()))) return;
+      onLoading?.();
+      await load();
+    } catch {
+      // The test itself reports a label that could not be read.
+    }
+  };
+  return read;
 }

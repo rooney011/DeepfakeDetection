@@ -14,6 +14,7 @@ const THING: Record<FileKind, string> = { photo: "photo", voice: "voice note", v
 
 const PHASE_WORDS: Record<FilePhase, (kind: FileKind) => string> = {
   loading_model: () => "Loading the photo model. The first time takes a while.",
+  loading_labels: () => "Loading the label reader. The first time takes a while.",
   checking: (kind) => `Checking the ${THING[kind]}.`,
   sending: (kind) => `Sending the ${THING[kind]} to our server. This takes a few seconds.`,
 };

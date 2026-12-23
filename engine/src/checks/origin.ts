@@ -39,7 +39,15 @@ export type OriginLabel =
     };
 
 /** Reads one file's label. The real one is c2paLabelReader (checks/c2pa-reader.ts). */
-export type LabelReader = (file: Blob, signal?: AbortSignal) => Promise<OriginLabel>;
+export type LabelReader = ((file: Blob, signal?: AbortSignal) => Promise<OriginLabel>) & {
+  /**
+   * Gets ready to read this file before the check's clock starts: when the file carries a label and the reader's
+   * own files (9 MB the first time) are not loaded yet, it calls onLoading and loads them. Over a slow connection
+   * that download can take longer than the whole check may, so it must not happen inside the timed test.
+   * Never throws: if loading fails, the test itself says the label could not be read.
+   */
+  prepare?: (file: Blob, onLoading?: () => void) => Promise<void>;
+};
 
 /** All three checks passed: the only label that may decide. */
 export const labelVerified = (label: OriginLabel): boolean =>

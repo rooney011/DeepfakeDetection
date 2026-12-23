@@ -206,3 +206,4 @@ Aneesh asked for it, and decided that a verified label saying "made with AI" giv
 - Its findings, for example: "This file carries no origin label. Most files do not." and "The file's own label, signed by Google LLC, says it was made with AI."
 - New report reason: "This file carries a signed label from its maker saying it was made with AI."
 - Video with consent: the progress line now says "Checking the video." first, and "Sending the video to our server…" only when a server test really starts. A video decided by its label never shows "Sending".
+- Check a file: a new progress line, "Loading the label reader. The first time takes a while.", shown only for a file that carries an origin label, the first time (the reader is a 9 MB download).

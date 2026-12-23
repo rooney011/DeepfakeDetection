@@ -106,7 +106,7 @@ function stopped(signal: AbortSignal): Promise<never> {
 }
 
 /** What the check is doing before its first step, so the page can say so. */
-export type FilePhase = "loading_model" | "checking" | "sending";
+export type FilePhase = "loading_model" | "loading_labels" | "checking" | "sending";
 
 export interface FileCheckInput {
   /** The file exactly as the user picked it. Never resized or compressed first: the hash is of the original. */
@@ -128,12 +128,20 @@ export interface FileCheckInput {
  * A test that fails gives a report with a failed step instead.
  */
 export async function runFileCheck({ file, kind, consent, serverUrl, signal, onPhase, onStep }: FileCheckInput): Promise<Report> {
+  // A file that carries an origin label needs the label reader (9 MB the first time). It loads here, before the
+  // check's clock starts, as the photo model does: over a slow connection it took longer than the whole check may.
+  const readyToReadLabels = async () => {
+    if (kind === "voice") return;
+    const preparing = labelReader().prepare?.(file, () => onPhase?.("loading_labels")) ?? Promise.resolve();
+    await (signal ? Promise.race([preparing, stopped(signal)]) : preparing);
+  };
   if (kind === "photo") {
     onPhase?.("loading_model");
     const loading = Promise.all([photoModel(), faceFinder()]);
     loading.catch(() => undefined); // it carries on for the next check; a late failure must not go unhandled
     // Stop works while the model is still loading: the load keeps going in the background for the next check.
     const [loadedModel, loadedFinder] = await (signal ? Promise.race([loading, stopped(signal)]) : loading);
+    await readyToReadLabels();
     onPhase?.("checking");
     return checkPhoto({
       file,
@@ -149,6 +157,7 @@ export async function runFileCheck({ file, kind, consent, serverUrl, signal, onP
   // Voice notes are checked on the server only. Videos first get the origin test on this device, then the server.
   // Without consent nothing is sent, so no size limit applies.
   if (consent && file.size > MAX_UPLOAD_BYTES) throw new PlainError(TOO_BIG);
+  await readyToReadLabels();
   onPhase?.(consent && kind === "voice" ? "sending" : "checking");
   const sha256 = await sha256Hex(file);
   if (kind === "voice") {
