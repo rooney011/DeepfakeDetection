@@ -158,7 +158,7 @@ A small decision policy in TypeScript, not a chatbot and not LangGraph.
 
 | Part | Choice |
 |---|---|
-| Web app | Next.js, TypeScript, Tailwind, installable as a PWA, on Vercel |
+| Web app | Next.js, TypeScript, Tailwind, installable as a PWA, on Vercel. Vercel settings: Root Directory `web`, files outside it included, default build and install commands, and one variable, `NEXT_PUBLIC_DFD_SERVER` = the model server's public https address (read at build time, so redeploy when it changes). The model server cannot run on Vercel: `bash server/run.sh` on the laptop gives it a public address |
 | Models in the browser | `onnxruntime-web`: WebGPU first, WASM as fallback, in a Web Worker |
 | Face tracking | `@mediapipe/tasks-vision` Face Landmarker |
 | Live call | WebRTC between two browsers, with a small WebSocket room for setup |
@@ -190,6 +190,8 @@ DeepfakeDetection/
 ```
 
 Never commit `models/`, `data/`, `*.npz`, `.env*`, `.venv/`, `node_modules/` or any recording of a person.
+
+One exception (team decision, 23 Dec, Aneesh, for the Vercel deployment): the three files the website serves are in git, in `web/public/engine-files/`: `photo_model_int8.onnx`, `face_landmarker.task` and `hand_landmarker.task`. Vercel builds from GitHub and has no `models/` folder. The folder is still git-ignored, so after a model is re-tuned, build once and commit the new copy with `git add -f web/public/engine-files/photo_model_int8.onnx`. A push of these files needs a patient connection: this repo is set to `http.postBuffer 524288000` and `http.version HTTP/1.1` after a push timed out (error 408).
 
 ## 8. Models
 
