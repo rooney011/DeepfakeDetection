@@ -215,3 +215,7 @@ Aneesh asked for both.
 - Website sidebar: a new entry "Check what was said" under "Check a caller", with a speech-bubble icon drawn in the same line style as the others. `/check-said` now highlights this entry instead of "Check a file".
 - Phone home (`/m`): a fourth card, "What was said" with the line "Words in a video or voice note, checked on the web", the same icon and the arrow. It opens `/m/said`.
 - Scrollbars everywhere are thin with a faint thumb (`rgba(255,255,255,.16)`): black track for the page, no track for the side menu, drawers and tables. The page background behind everything is black, so pulling past the end of a page on a phone shows no white edge.
+
+### A phone opening a website address gets the phone screen (23 December, 8:20 am)
+
+- On a phone (touch screen, up to 820px wide) these addresses now open the matching phone screen before anything is drawn: `/` → `/m`, `/check-file` → `/m/file`, `/check-person` → `/m/person`, `/check-caller` → `/m/caller`, `/check-said` → `/m/said`, `/reports` → `/m/report`, `/settings` → `/m/more`. Pages with no phone version (Models, Help, Checks, Profile) and the shared `/caller` page stay as they are. With "Request desktop site" on, the phone keeps the website. Laptops are not affected.
