@@ -51,9 +51,9 @@ export default function MobileHomePage() {
             <span style={{ fontSize: "16px", fontWeight: 500 }}>A file</span>
             <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Photo, voice note or short video</span>
           </span>
-          <span style={{ padding: "4px 10px", borderRadius: "999px", border: "1px solid #0BEBE9", color: "#0BEBE9", fontSize: "11px", whiteSpace: "nowrap", flex: "none" }}>
-            Photo ready
-          </span>
+          <svg className="ico" viewBox="0 0 24 24" aria-hidden="true" style={{ width: "20px", height: "20px", flex: "none" }}>
+            <path d="M9 5l7 7-7 7" />
+          </svg>
         </Link>
 
         <Link className="g" href="/m/person" style={mobileGlass}>
@@ -67,9 +67,9 @@ export default function MobileHomePage() {
             <span style={{ fontSize: "16px", fontWeight: 500 }}>A person</span>
             <span style={{ fontSize: "12px", color: "#9a9aa3" }}>On a live call, through our link</span>
           </span>
-          <span style={{ padding: "4px 10px", borderRadius: "999px", border: "1px solid #9a9aa3", color: "#9a9aa3", fontSize: "11px", whiteSpace: "nowrap", flex: "none" }}>
-            Not built
-          </span>
+          <svg className="ico" viewBox="0 0 24 24" aria-hidden="true" style={{ width: "20px", height: "20px", flex: "none" }}>
+            <path d="M9 5l7 7-7 7" />
+          </svg>
         </Link>
 
         <Link className="g" href="/m/caller" style={mobileGlass}>
@@ -82,9 +82,9 @@ export default function MobileHomePage() {
             <span style={{ fontSize: "16px", fontWeight: 500 }}>A caller</span>
             <span style={{ fontSize: "12px", color: "#9a9aa3" }}>Three questions during the call</span>
           </span>
-          <span style={{ padding: "4px 10px", borderRadius: "999px", border: "1px solid #0BEBE9", color: "#0BEBE9", fontSize: "11px", whiteSpace: "nowrap", flex: "none" }}>
-            Works
-          </span>
+          <svg className="ico" viewBox="0 0 24 24" aria-hidden="true" style={{ width: "20px", height: "20px", flex: "none" }}>
+            <path d="M9 5l7 7-7 7" />
+          </svg>
         </Link>
 
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginTop: "6px" }}>

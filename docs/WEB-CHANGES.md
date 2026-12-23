@@ -180,3 +180,7 @@ Aneesh asked for both after the first real test with a phone. Each reuses your e
 - `/m/person#join=` (the other person): a new line in the "This call" card, always shown: "The person checking you may also send a few seconds of your voice to our server for a voice test. The server deletes it after the test."
 - `/m/person#join=`: the checker's video is now the main picture once it arrives, and the person's own camera moves to the corner view. Until then their own camera fills the box as before.
 - `/m/person#join=`: the instruction "Please count from one to ten out loud." can appear in the instruction slot. If the call room cannot be reached, the video box says "Could not reach the call room. Check the connection and try again." and the chip reads "Call ended".
+
+### Phone home screen (23 December, 5:40 am)
+
+- `/m`: the three status pills on the cards ("Photo ready", "Not built", "Works") are replaced by the chevron arrow from the "Latest check" card (20px, the `ico` class). Aneesh asked for it: "Not built" on "A person" was no longer true, since the live call is built.
